@@ -1,39 +1,36 @@
-/* Session-only history study. Project import/export are interface previews. */
+/* Compact visibility study over prepared, session-only history. */
 (() => {
   const original=current;original.change='Original';original.kept=true;
   const all=original.map.tiles.map((_,i)=>i),versions=[['woodland','More woodland'],['pass','Lower mountains'],['redistribute','New resources']];
   history=[original,...versions.map(([action,label])=>({...original,uid:++serial,kept:action==='redistribute',change:label,map:window.V3ExistingRules.refineLocal(original.map,action,all,'moderate').map}))];
-  let filter='all',comparison=null,compareView='changes';
-  const panel=document.querySelector('.shelf'),list=$('world-list');panel.classList.add('history-workspace');panel.setAttribute('aria-label','History and projects');panel.removeAttribute('aria-roledescription');
-  const tools=document.createElement('div');tools.className='history-tools';tools.innerHTML='<header><h3>History</h3></header><div class="history-filter"><button data-history-filter="all" aria-pressed="true">All</button><button data-history-filter="bookmarked" aria-pressed="false">Bookmarked</button></div><input class="history-search" type="search" aria-label="Find a version" placeholder="Find a version">';panel.prepend(tools);
-  const controls=document.createElement('section');controls.className='comparison-controls';controls.hidden=true;controls.innerHTML='<h3>Compare</h3><div class="history-filter"><button data-comparison-view="original">Original</button><button data-comparison-view="version">Version</button><button data-comparison-view="changes">Changes</button></div><small class="comparison-summary"></small><div class="comparison-end"><button class="text-button" id="end-history-compare">Done</button><button class="outline" id="use-history-version">Use version</button></div>';
-  const projects=document.createElement('div');projects.className='project-actions';projects.innerHTML='<button class="text-button" id="open-project-study">Open project</button><button class="text-button" id="save-project-study">Save project</button>';panel.append(controls,projects);
-  const note=document.createElement('small');note.className='iteration-note';note.textContent='Design mockup · session history · project transfer preview';document.querySelector('.workspace').append(note);
-  const search=panel.querySelector('.history-search'),empty=document.createElement('p');empty.className='history-empty';empty.textContent='No matching versions.';empty.hidden=true;list.after(empty);
-  const baseDraw=drawTiles;drawTiles=function(context,map,layers,marked){baseDraw(context,map,layers,comparison&&compareView!=='changes'?[]:marked);};
-  function closeComparison(){if(comparison){endPreview();comparison=null;}controls.hidden=true;renderVersions();}
-  function compare(world){if(world===current)return;if(comparison)closeComparison();if(guardPreview())return;if(world.map.width!==current.map.width||world.map.height!==current.map.height){toast('This mockup compares versions with matching map dimensions.');return;}comparison={original:current,version:world};compareView='changes';startPreview(world.map,'Compare versions','','comparison');if(!preview){comparison=null;return;}controls.hidden=false;panel.querySelector('.comparison-summary').textContent=`${current.change} → ${world.change} · ${preview.changed.length} tiles differ`;syncComparison();renderVersions();requestAnimationFrame(()=>list.querySelector('.current')?.scrollIntoView({block:'nearest',inline:'nearest'}));}
-  function syncComparison(){for(const button of panel.querySelectorAll('[data-comparison-view]'))button.setAttribute('aria-pressed',String(button.dataset.comparisonView===compareView));showOriginal=compareView==='original';renderMap();}
-  function renderVersions(){
-    const query=search.value.toLowerCase(),worlds=new Map(history.map(world=>[world.historyId||String(world.uid),world]));let visible=0;
-    for(const row of list.querySelectorAll('.history-snapshot')){const world=worlds.get(row.dataset.snapshotId);if(!world)continue;const card=row.querySelector('.world-card');let caption=card.querySelector('.history-caption');if(!caption){caption=document.createElement('span');caption.className='history-caption';card.append(caption);}caption.textContent=world.change;card.onclick=()=>{if(comparison)closeComparison();if(!guardPreview())setCurrent(world);};
-      let compareButton=row.querySelector('.history-compare');if(!compareButton){compareButton=document.createElement('button');compareButton.className='text-button history-compare';compareButton.textContent='Compare';row.append(compareButton);}compareButton.setAttribute('aria-label',`Compare ${world.change}`);compareButton.disabled=world===current;compareButton.onclick=()=>compare(world);
-      row.hidden=(filter==='bookmarked'&&!world.kept)||!`${world.title} ${world.change}`.toLowerCase().includes(query);if(!row.hidden)visible++;
-    }
-    empty.hidden=visible>0;
+  let mode='all';
+  const shelf=document.querySelector('.shelf'),list=$('world-list'),control=document.createElement('details');control.className='history-mode';
+  const summary=document.createElement('summary');summary.className='paper';summary.title='History visibility';summary.setAttribute('aria-haspopup','menu');summary.setAttribute('aria-expanded','false');summary.setAttribute('aria-controls','history-mode-menu');
+  const label=document.createElement('span');summary.append(label);const arrow=document.createElement('span');arrow.dataset.icon='chevron';summary.append(arrow);
+  const menu=document.createElement('div');menu.className='history-mode-menu paper';menu.id='history-mode-menu';menu.setAttribute('role','menu');menu.setAttribute('aria-label','History visibility');
+  const choices=[['all','All','Show all snapshots'],['bookmarked','Bookmarked','Show only bookmarked snapshots'],['hidden','Hidden','Hide snapshots']];
+  for(const [value,text,description] of choices){const button=document.createElement('button');button.type='button';button.dataset.historyMode=value;button.setAttribute('role','menuitemradio');button.title=description;button.append(document.createTextNode(text));const check=document.createElement('span');check.dataset.icon='check';button.append(check);button.onclick=()=>{mode=value;applyMode();control.open=false;summary.focus({preventScroll:true});};menu.append(button);}
+  control.append(summary,menu);shelf.prepend(control);icons(control);
+  const empty=document.createElement('small');empty.className='history-empty';empty.textContent='No bookmarks';empty.hidden=true;shelf.append(empty);
+  const note=document.createElement('small');note.className='iteration-note';note.textContent='Design mockup · session history';document.querySelector('.workspace').append(note);
+  function applyMode(){
+    const selected=choices.find(([value])=>value===mode);label.textContent=selected[1];summary.setAttribute('aria-label',`History: ${selected[1]}`);summary.title=selected[2];
+    for(const button of menu.querySelectorAll('button'))button.setAttribute('aria-checked',String(button.dataset.historyMode===mode));
+    const worlds=new Map(history.map(world=>[world.historyId||String(world.uid),world]));let visible=0;const focused=document.activeElement;
+    for(const row of list.querySelectorAll('.history-snapshot')){const world=worlds.get(row.dataset.snapshotId);row.hidden=mode==='bookmarked'&&!world?.kept;if(!row.hidden)visible++;if(row.hidden&&row.contains(focused))summary.focus({preventScroll:true});}
+    list.hidden=mode==='hidden'||visible===0;empty.hidden=mode!=='bookmarked'||visible>0;
   }
-  const baseShelf=renderShelf;renderShelf=function(){baseShelf();renderVersions();};
-  for(const button of panel.querySelectorAll('[data-history-filter]'))button.onclick=()=>{filter=button.dataset.historyFilter;for(const other of panel.querySelectorAll('[data-history-filter]'))other.setAttribute('aria-pressed',String(other===button));renderVersions();};search.oninput=renderVersions;
-  for(const button of panel.querySelectorAll('[data-comparison-view]'))button.onclick=()=>{compareView=button.dataset.comparisonView;syncComparison();};
-  panel.querySelector('#end-history-compare').onclick=closeComparison;panel.querySelector('#use-history-version').onclick=()=>{const world=comparison?.version;closeComparison();if(world)setCurrent(world);};
-  new MutationObserver(()=>renderVersions()).observe(list,{attributes:true,subtree:true,attributeFilter:['aria-description']});
-  const dialog=document.createElement('dialog');dialog.className='project-dialog';document.body.append(dialog);
-  function project(mode){
-    const saving=mode==='save';dialog.replaceChildren();const heading=document.createElement('h3');heading.textContent=saving?'Save project':'Open project';dialog.append(heading);
-    if(saving){const label=document.createElement('label');label.textContent='Project name';const name=document.createElement('input');name.value=current.title;label.append(name);const include=document.createElement('label');include.textContent='Include';const select=document.createElement('select');select.setAttribute('aria-label','Project contents');for(const title of ['Current map + bookmarked versions','Current map only','All versions']){const option=document.createElement('option');option.textContent=title;select.append(option);}include.append(select);dialog.append(label,include);}else{const drop=document.createElement('div');drop.className='project-drop';drop.textContent='Drop an .excogitare project here';dialog.append(drop);}
-    const description=document.createElement('p');description.textContent=saving?'Keep maps, generation settings and bookmarks together.':'Resume a saved project with its maps, settings and bookmarks.';const limitation=document.createElement('p');limitation.textContent='Design preview: no project file is read or written.';const footer=document.createElement('footer'),cancel=document.createElement('button'),proceed=document.createElement('button');cancel.className='text-button';cancel.textContent='Cancel';cancel.onclick=()=>dialog.close();proceed.className='primary';proceed.textContent=saving?'Save project':'Choose project';proceed.onclick=()=>{dialog.close();toast('Project transfer is a design preview.');};footer.append(cancel,proceed);dialog.append(description,limitation,footer);dialog.showModal();
-  }
-  panel.querySelector('#open-project-study').onclick=()=>project('open');panel.querySelector('#save-project-study').onclick=()=>project('save');
-  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!dialog.open&&comparison)closeComparison();});
-  setCurrent(original);renderVersions();
+  const baseShelf=renderShelf;renderShelf=function(){baseShelf();applyMode();};
+  new MutationObserver(applyMode).observe(list,{attributes:true,subtree:true,attributeFilter:['aria-description']});
+  control.addEventListener('toggle',()=>{summary.setAttribute('aria-expanded',String(control.open));if(control.open)menu.querySelector('[aria-checked=true]')?.focus({preventScroll:true});});
+  control.addEventListener('keydown',event=>{
+    if(event.key==='Escape'){event.preventDefault();control.open=false;summary.focus({preventScroll:true});return;}
+    if(event.key==='Tab'&&control.open){control.open=false;summary.focus({preventScroll:true});return;}
+    if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return;
+    event.preventDefault();const buttons=[...menu.querySelectorAll('button')],index=buttons.indexOf(document.activeElement);
+    if(!control.open){control.open=true;return;}
+    buttons[event.key==='Home'?0:event.key==='End'?buttons.length-1:(index+(event.key==='ArrowUp'?-1:1)+buttons.length)%buttons.length].focus();
+  });
+  document.addEventListener('pointerdown',event=>{if(control.open&&!control.contains(event.target))control.open=false;});
+  setCurrent(original);applyMode();
 })();

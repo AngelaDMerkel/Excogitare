@@ -30,3 +30,11 @@ Verified: history now uses one continuous right column with no detached paper po
 Selective regeneration now uses Action (Adjust/Regenerate), Category and Strength on the existing 90px/146px field grid with 11px type. Preserve is collapsed by default and expands to native-style anchored Keep/Allow changes dropdowns. Both modes share the fixed Refine frame and preview footer. Boundary completion and correction actions delegate to the existing Refine behavior.
 
 Browser checks passed: two-bookmark filtering, one-result search, comparison switching/restoration, matched Layers/thumbnail alignment and unchanged column bounds; preservation conflict guard, restored native Adjust preview (494 tiles), regeneration preview (204 tiles, 102 deposits moved) and custom-boundary completion availability. Script syntax, scoped ESLint and whitespace checks pass; no browser console errors were observed. Screenshots and the overview were refreshed. The prototype limits remain unchanged, and the unrelated hosting-file deletion is preserved.
+
+## Simplified history revision — 8 October 2026
+
+Verified: the current history study now has one 88px anchored control below Layers with All, Bookmarked and Hidden choices. The expanded captions, search, comparison and project tools are removed from this latest mockup. Thumbnails retain their selection corners and per-map bookmark/download controls.
+
+Browser checks confirm four snapshots in All, two in Bookmarked, and `display:none` with zero list bounds in Hidden while the control remains accessible. Removing both bookmarks updates the list to one and then the “No bookmarks” state, returning keyboard focus to the mode control. Keyboard navigation restores All. The selected map and history container bounds stay unchanged. Control, thumbnails and Layers share the same right edge; thumbnail spacing below the control is 12px and the lower fade ends 32px above the left sidebar bottom.
+
+JavaScript syntax, scoped ESLint, whitespace and browser-console checks pass. The screenshot, overview and README match the simplified scope. Production code and browser-persistent history remain unchanged.

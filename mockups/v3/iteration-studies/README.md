@@ -2,9 +2,7 @@
 
 Open [the overview](index.html).
 
-- **Selective regeneration:** uses the existing Refine field grid, font sizes and anchored menus. Action switches between the native Adjust workflow and Regenerate; Category and Strength follow the familiar form. Preserve expands to Keep/Allow changes dropdowns. The resource example previews real deposit relocation inside the selection; it is still an illustration, not a new constrained generator.
-- **History & projects:** one continuous right column contains filtering, search, original 88×52px thumbnails, their bookmark/download actions and compact version labels. Comparison stays inside the column; selecting another snapshot ends the read-only comparison. Open/Save project dialogs remain design previews and do not read or write files.
+- **Selective regeneration:** uses the existing Refine field grid, font sizes and anchored menus. Action switches between Adjust and Regenerate; Category and Strength follow the familiar form. Preserve expands to Keep/Allow changes dropdowns. The resource example previews deposit relocation inside the selection; it remains an illustration, not a new constrained generator.
+- **History:** one compact control below Layers chooses **All**, **Bookmarked** or **Hidden**. The original thumbnails, selection corners, bookmark and download actions remain. The control stays available when history is hidden. Removing a bookmark updates the filtered list immediately; an empty list says “No bookmarks”.
 
-Both use prepared maps and session-only history. They do not modify production behavior or persistent maps.
-
-[Inline comparison](history-comparison-preview.png) · [Preservation controls](preserve-preview.png)
+The history study now focuses on visibility and filtering. Earlier comparison/project explorations remain in Git history. Both current studies use prepared maps and session-only state; production behavior and persistent maps are unchanged.
