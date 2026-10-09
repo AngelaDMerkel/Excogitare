@@ -2,7 +2,9 @@
 
 Open [the overview](index.html).
 
-- **Selective regeneration:** retains region/area/tile selection and adds Reroll, Variation and text-labelled Keep checkboxes. The resources example previews real deposit relocation inside the selection; vegetation/relief illustrate existing adjustments. This is not a new constrained generation engine. Global changes keep their existing behavior.
-- **History & projects:** a compact panel supports All/Bookmarked filtering, finding a version and comparing prepared versions using Original/Version/Changes. Use version restores the selected snapshot. Open/Save project dialogs show the proposed placement and contents; no project file is read or produced.
+- **Selective regeneration:** uses the existing Refine field grid, font sizes and anchored menus. Action switches between the native Adjust workflow and Regenerate; Category and Strength follow the familiar form. Preserve expands to Keep/Allow changes dropdowns. The resource example previews real deposit relocation inside the selection; it is still an illustration, not a new constrained generator.
+- **History & projects:** one continuous right column contains filtering, search, original 88×52px thumbnails, their bookmark/download actions and compact version labels. Comparison stays inside the column; selecting another snapshot ends the read-only comparison. Open/Save project dialogs remain design previews and do not read or write files.
 
-Both use session-only prepared maps and the approved production styles. They do not access persistent history or add these workflows to the main app.
+Both use prepared maps and session-only history. They do not modify production behavior or persistent maps.
+
+[Inline comparison](history-comparison-preview.png) · [Preservation controls](preserve-preview.png)
