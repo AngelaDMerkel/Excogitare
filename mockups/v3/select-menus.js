@@ -33,8 +33,8 @@
   function position(){
     if(!active)return;
     if(!visible(active)){close();return;}
-    const anchor=active.button.getBoundingClientRect(),scroller=document.querySelector('.panel-scroll').getBoundingClientRect();
-    if(anchor.bottom<scroller.top||anchor.top>scroller.bottom){close();return;}
+    const anchor=active.button.getBoundingClientRect(),scroller=active.button.closest('.panel-scroll,.layer-popover')?.getBoundingClientRect();
+    if(scroller&&(anchor.bottom<scroller.top||anchor.top>scroller.bottom)){close();return;}
     const longest=Math.max(0,...options(active).map(option=>option.label.length));
     const width=Math.min(innerWidth-24,Math.max(anchor.width,128,longest*6+42));
     menu.style.width=`${width}px`;menu.style.maxHeight='';
@@ -114,9 +114,10 @@
   menu.addEventListener('keydown',event=>keys(event));
   document.addEventListener('pointerdown',event=>{if(active&&!menu.contains(event.target)&&!active.button.contains(event.target))close();});
   document.addEventListener('v3:controls-change',()=>{sync();close();});document.addEventListener('v3-workspace-change',()=>close());document.addEventListener('toggle',position,true);
-  document.querySelector('.panel-scroll').addEventListener('scroll',position);window.addEventListener('resize',position);window.addEventListener('v3:sidebar-fit',position);
+  document.querySelector('.panel-scroll').addEventListener('scroll',position);window.addEventListener('resize',()=>requestAnimationFrame(position));window.addEventListener('v3:sidebar-fit',()=>requestAnimationFrame(position));
   const observer=new MutationObserver(install),observeOptions={childList:true,subtree:true,attributes:true,attributeFilter:['disabled','hidden','inert']};observer.observe(root,observeOptions);
   document.addEventListener('v3:refine-ready',()=>{const refine=document.getElementById('refine-panel');if(refine&&!roots.includes(refine)){roots.push(refine);observer.observe(refine,observeOptions);}install();});
+  document.addEventListener('v3:layers-ready',()=>{const layers=document.getElementById('layers-menu');if(layers&&!roots.includes(layers)){roots.push(layers);observer.observe(layers,observeOptions);layers.addEventListener('scroll',position,true);}install();});
   new MutationObserver(position).observe(document.body,{attributes:true,attributeFilter:['class']});
   install();
 })();

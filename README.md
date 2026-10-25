@@ -90,7 +90,7 @@ Try **Map details → Load repair example** for a map with three deliberate prob
 
 ## Layers and history
 
-![Layers toggle menu showing grouped terrain, resource and start controls on a generated map](docs/images/v3-layers-palette.png)
+![Layers menu with aligned labels, counts, switches and the shared Map view dropdown](docs/images/v3-layers-coherent.png)
 
 *Numbered markers show planned player starts; smaller green markers show city-state starts. Counts follow the map you are viewing.*
 

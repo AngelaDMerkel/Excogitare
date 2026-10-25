@@ -18,7 +18,7 @@
   const menu=$('layers-menu'),trigger=$('layers-button');
   menu.className='layer-popover';menu.replaceChildren();menu.setAttribute('role','dialog');menu.setAttribute('aria-modal','false');menu.setAttribute('aria-label','Layers');document.body.append(menu);
   trigger.setAttribute('aria-haspopup','dialog');trigger.innerHTML=svg('layers')+'<span>Layers</span><span class="layers-chevron" aria-hidden="true"></span>';
-  const picker=el('label','layer-view-picker'),viewSelect=el('select');viewSelect.setAttribute('aria-label','Map view');
+  const picker=el('label','layer-view-picker'),viewSelect=el('select');viewSelect.id='layer-map-view';viewSelect.setAttribute('aria-label','Map view');
   for(const [value,title] of Object.entries(views)){const option=el('option','',title);option.value=value;viewSelect.append(option);}picker.append(el('span','','Map view'),viewSelect);
   const sections=el('div','layer-sections');menu.append(picker,sections);
   const hints={grid:'Hex tile boundaries',relief:'Tiles with hills or mountains',woods:'Forest or jungle tiles',wetlands:'Marsh, floodplain or oasis tiles',rivers:'Encoded river edges',lakes:'Inferred lakes: enclosed coastal water bodies of up to 10 tiles',ice:'Ice tiles',players:'Start records in this map; ordinary game exports let Civ V assign starts',cities:'City-state start records in this map',wonders:'Natural-wonder tiles',issues:'Tiles with supported placement errors',coordinates:'Coordinates appear when zoomed in',other:'Resources with unrecognised category definitions'};
@@ -45,16 +45,18 @@
   function position(){
     if(mobileMedia.matches){close();hideInspector();legend.hidden=true;return;}
     const anchor=trigger.getBoundingClientRect(),sidebar=document.querySelector('.panel').getBoundingClientRect(),save=$('desktop-save').getBoundingClientRect();
-    menu.style.left=`${Math.max(12,anchor.right-264)}px`;menu.style.top=`${anchor.bottom+8}px`;menu.style.maxHeight=`${Math.max(100,Math.min(sidebar.bottom,innerHeight-16)-anchor.bottom-8)}px`;
+    const width=menu.offsetWidth||parseFloat(getComputedStyle(menu).width)||278;
+    menu.style.left=`${Math.max(12,anchor.right-width)}px`;menu.style.top=`${anchor.bottom+8}px`;menu.style.maxHeight=`${Math.max(100,Math.min(sidebar.bottom,innerHeight-16)-anchor.bottom-8)}px`;
     inspector.style.left=`${Math.max(12,Math.min(sidebar.right+28,innerWidth-258))}px`;inspector.style.bottom=`${innerHeight-save.bottom}px`;
     legend.style.left=`${sidebar.right+28}px`;legend.style.top=`${$('world-title').getBoundingClientRect().bottom+12}px`;legend.style.maxWidth=`${Math.max(180,innerWidth-sidebar.right-160)}px`;
     if(mapView!=='normal')legend.hidden=false;
   }
   function close(restore=false){menu.hidden=true;trigger.setAttribute('aria-expanded','false');if(restore)trigger.focus();}
-  function open(focus=false){if(mobileMedia.matches)return;getData(shownMap());menu.hidden=false;trigger.setAttribute('aria-expanded','true');position();if(focus)viewSelect.focus();}
+  function open(focus=false){if(mobileMedia.matches)return;getData(shownMap());menu.hidden=false;trigger.setAttribute('aria-expanded','true');position();if(focus)($('menu-layer-map-view')||viewSelect).focus();}
   trigger.onclick=event=>menu.hidden?open(event.detail===0):close();
-  document.addEventListener('pointerdown',event=>{if(!menu.hidden&&!menu.contains(event.target)&&!trigger.contains(event.target))close();});
-  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!menu.hidden){event.preventDefault();close(true);}},true);
+  function viewChoicesOpen(){return $('menu-layer-map-view')?.getAttribute('aria-expanded')==='true';}
+  document.addEventListener('pointerdown',event=>{if(viewChoicesOpen()&&$('setting-options')?.contains(event.target))return;if(!menu.hidden&&!menu.contains(event.target)&&!trigger.contains(event.target))close();});
+  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!menu.hidden&&!viewChoicesOpen()){event.preventDefault();close(true);}},true);
   viewSelect.onchange=()=>{mapView=viewSelect.value;const data=getData(shownMap());updateLegend(data);hideInspector();renderMap();position();};
   function hideInspector(){if(hoverFrame)cancelAnimationFrame(hoverFrame);hoverFrame=0;hoverIndex=null;inspector.hidden=true;}
   function hover(event){
@@ -91,5 +93,6 @@
     for(const start of data.validStarts){if(!settings[start.cityState?'cities':'players'])continue;const p=center(map,start.y*map.width+start.x);c.beginPath();c.arc(p.x,p.y,(start.cityState?6:9)/zoom,0,Math.PI*2);c.fillStyle=start.cityState?'#71816d':'#252c40';c.fill();c.strokeStyle='#f2e8d6';c.lineWidth=1/zoom;c.stroke();c.font=`500 ${10/zoom}px sans-serif`;c.fillStyle='#f2e8d6';c.textAlign='center';c.textBaseline='middle';c.fillText(start.cityState?'•':String(start.player+1),p.x,p.y);}
   }
   window.V3Layers={settings,getData,color,drawOverlay,hideInspector};
+  document.dispatchEvent(new Event('v3:layers-ready'));
   getData(shownMap());position();renderMap();
 })();
