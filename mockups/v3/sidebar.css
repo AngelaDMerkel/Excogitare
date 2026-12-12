@@ -36,3 +36,10 @@ body[data-layout=two-workspaces][data-fit-sidebar] .panel.refine .panel-actions{
 #unpin-all{min-height:31px;padding:5px 8px}
 .roll-actions .text-button:hover{color:var(--brand-night);text-decoration:underline;text-underline-offset:3px}
 .panel-actions:has(.generation-status:not([hidden])) .roll-actions{visibility:hidden}
+
+.save-error{position:absolute;left:calc(100% + 12px);bottom:0;width:min(256px,calc(100vw - 100% - 48px));border-radius:8px;padding:12px 14px 6px;overflow-wrap:anywhere}
+.save-error p{font-size:11px;line-height:1.45;color:#855234}
+.save-error .text-button{min-height:28px;padding:4px 0;margin:3px 14px 0 0}
+.save-error #review-save{color:var(--brand-night);text-decoration:underline;text-underline-offset:3px}
+.desktop-map-actions:has(.save-error:not([hidden])){z-index:36}
+body[data-layout=two-workspaces]:not(.mobile-simple) .footnote:has(details[open]){z-index:37}

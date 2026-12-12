@@ -106,7 +106,7 @@ canvas.addEventListener('wheel',e=>{e.preventDefault();const unit=e.deltaMode===
 canvas.addEventListener('keydown',e=>{if(['+','=','-','0'].includes(e.key))e.preventDefault();if(e.key==='+'||e.key==='=')zoom(1.2);if(e.key==='-')zoom(.8);if(e.key==='0')fitMap(true);});
 if($('zoom-in'))$('zoom-in').onclick=()=>zoom(1.2);if($('zoom-out'))$('zoom-out').onclick=()=>zoom(.8);if($('fit'))$('fit').onclick=()=>fitMap(true);
 function toast(message){clearTimeout(toastTimer);$('toast').textContent=message;$('toast').hidden=false;toastTimer=setTimeout(()=>$('toast').hidden=true,4200);}
-function guardPreview(){if(generationPending){toast('Finish or cancel generation first.');return true;}if(historyBusy){toast('Local history is busy. Try again in a moment.');return true;}if(!preview)return false;toast('Keep or discard the proposed change first.');return true;}
+function guardPreview(){if(generationPending){toast('Finish or cancel generation first.');return true;}if(historyBusy){toast('Local history is busy. Try again in a moment.');return true;}if(!preview)return false;toast('Apply or discard the preview first.');return true;}
 function setMode(next){
   if(window.V3Refine&&preview&&next!==mode){toast('Apply or discard the preview before switching workspaces.');return;}
   mode=next;
@@ -119,7 +119,7 @@ function setMode(next){
 $('generate-tab').onclick=()=>setMode('generate');$('refine-tab').onclick=()=>setMode('refine');
 document.querySelector('.modes').setAttribute('role','tablist');
 document.querySelectorAll('.modes button').forEach(button=>button.onkeydown=e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){const next=mode==='generate'?'refine':'generate';setMode(next);$(`${next}-tab`).focus();}});
-function setCurrent(world,options={}){const before=current;current=world;updateGenerationSummary();issues=[];highlight=[];selection=options.keepSelection?selection.filter(i=>i<world.map.tiles.length):[];selectMode=false;$('issues').hidden=true;$('issue-count').textContent='Not checked';$('check-terrain').disabled=false;$('world-title').textContent=world.title;if($('map-scale'))$('map-scale').textContent=`${world.map.width} × ${world.map.height}`;$('map').setAttribute('aria-label',`Map of ${world.title}. Drag to pan or select an area in Refine.`);$('import-note').hidden=world.source!=='imported';$('import-note').textContent=world.filename||'';window.V3Refine?.worldChanged(before,world,options);renderShelf();updateKeep();updateSelection();if(!options.keepView)fitMap();if(options.remember!==false&&historyStore&&historyLoaded&&world.historyId)historyStore.select(world.historyId).catch(()=>toast('Could not remember the selected snapshot.'));}
+function setCurrent(world,options={}){const before=current;current=world;syncSaveTarget();updateGenerationSummary();issues=[];highlight=[];selection=options.keepSelection?selection.filter(i=>i<world.map.tiles.length):[];selectMode=false;$('issues').hidden=true;$('issue-count').textContent='Not checked';$('check-terrain').disabled=false;$('world-title').textContent=world.title;if($('map-scale'))$('map-scale').textContent=`${world.map.width} × ${world.map.height}`;$('map').setAttribute('aria-label',`Map of ${world.title}. Drag to pan or select an area in Refine.`);$('import-note').hidden=world.source!=='imported';$('import-note').textContent=world.filename||'';window.V3Refine?.worldChanged(before,world,options);renderShelf();updateKeep();updateSelection();if(!options.keepView)fitMap();if(options.remember!==false&&historyStore&&historyLoaded&&world.historyId)historyStore.select(world.historyId).catch(()=>toast('Could not remember the selected snapshot.'));}
 const thumbnailCache=new WeakMap();
 function paintThumbnail(target,world){
   let cached=thumbnailCache.get(world);
@@ -212,8 +212,15 @@ document.querySelectorAll('[data-layer]').forEach(input=>input.onchange=()=>{lay
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){$('layers-menu').hidden=true;$('layers-button').setAttribute('aria-expanded','false');}});
 
 function changedTiles(map){return map.tiles.flatMap((tile,i)=>JSON.stringify(tile)!==JSON.stringify(current.map.tiles[i])?[i]:[]);}
-function startPreview(map,title,detail,kind){const changed=changedTiles(map);if(!changed.length){toast('There are no suitable changes for these settings.');return;}preview={map,title,detail,changed,kind};showOriginal=false;$('preview-bar').hidden=false;$('preview-title').textContent=title;$('preview-detail').textContent=`${changed.length} tile${changed.length===1?'':'s'}${detail?' · '+detail:''}`;$('preview-detail').title=$('preview-detail').textContent;$('compare').textContent='Show original';$('compare').setAttribute('aria-pressed','false');window.V3Refine?.sync();syncSettingsReuse();renderMap();if(!window.V3Refine&&innerWidth<761)$('preview-bar').scrollIntoView({block:'center',behavior:'instant'});}
-function endPreview(){preview=null;showOriginal=false;$('preview-bar').hidden=true;highlight=[];window.V3Refine?.sync();syncSettingsReuse();renderMap();}
+function syncSaveTarget(){
+  const label=$('save-label');
+  if(!label)return;
+  label.textContent=preview?'Save original .Civ5Map':'Save .Civ5Map';
+  shortcutHint('desktop-save','D',preview?'Save original without applying the preview':label.textContent);
+  document.dispatchEvent(new Event('v3:save-target'));
+}
+function startPreview(map,title,detail,kind){const changed=changedTiles(map);if(!changed.length){toast('There are no suitable changes for these settings.');return;}preview={map,title,detail,changed,kind};syncSaveTarget();showOriginal=false;$('preview-bar').hidden=false;$('preview-title').textContent=title;$('preview-detail').textContent=`${changed.length} tile${changed.length===1?'':'s'}${detail?' · '+detail:''}`;$('preview-detail').title=$('preview-detail').textContent;$('compare').textContent='Show original';$('compare').setAttribute('aria-pressed','false');window.V3Refine?.sync();syncSettingsReuse();renderMap();if(!window.V3Refine&&innerWidth<761)$('preview-bar').scrollIntoView({block:'center',behavior:'instant'});}
+function endPreview(){preview=null;syncSaveTarget();showOriginal=false;$('preview-bar').hidden=true;highlight=[];window.V3Refine?.sync();syncSettingsReuse();renderMap();}
 $('compare').onclick=()=>{if(!preview)return;showOriginal=!showOriginal;$('compare').textContent=showOriginal?'Show proposed':'Show original';$('compare').setAttribute('aria-pressed',String(showOriginal));window.V3Refine?.sync();renderMap();};
 $('discard').onclick=()=>{endPreview();};
 $('accept').onclick=async()=>{if(!preview||historyBusy||generationPending)return;const before=current,draft=preview,accepted={...current,map:draft.map,uid:++serial,kept:false,change:draft.title,...(current.v3?{v3:{...current.v3,state:'STALE'}}:{})};if(accepted.map.structure){accepted.map.structure={...accepted.map.structure,evidenceState:'STALE',staleReason:'Map edited in Refine; reassessment is required.'};}if(!await addSnapshot(accepted))return;endPreview();setCurrent(accepted,{reason:'refine',keepSelection:!!window.V3Refine,keepView:!!window.V3Refine});window.V3Refine?.accepted(before,accepted);if(draft.kind==='repair')checkTerrain();};

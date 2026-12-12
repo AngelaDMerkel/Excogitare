@@ -39,7 +39,12 @@
     </div>
   </aside>
   <div class="desktop-map-actions" role="group" aria-label="Map actions">
-    <a class="desktop-save paper" id="desktop-save" href="#" role="button"><span data-icon="download"></span>Save .Civ5Map</a>
+    <a class="desktop-save paper" id="desktop-save" href="#" role="button"><span data-icon="download"></span><span id="save-label">Save .Civ5Map</span></a>
+    <div class="save-error paper" id="save-error" hidden>
+      <p role="alert" id="save-message"></p>
+      <button id="review-save" class="text-button">Review issues</button>
+      <button id="dismiss-save" class="text-button" aria-label="Dismiss save error">Dismiss</button>
+    </div>
   </div>
   <section class="atlas" aria-label="World preview">
     <div class="view-actions canvas-layers"><button class="paper compact" id="layers-button" aria-expanded="false" aria-controls="layers-menu"><span data-icon="layers"></span>Layers</button><div class="paper layer-popover" id="layers-menu" hidden><label><input type="checkbox" data-layer="relief" checked>Relief</label><label><input type="checkbox" data-layer="vegetation" checked>Vegetation</label><label><input type="checkbox" data-layer="resources">Resources</label><label><input type="checkbox" data-layer="grid">Hex grid</label><label><input type="checkbox" data-layer="starts">Planned starts</label></div></div>

@@ -10,6 +10,8 @@
 
 ## Status
 
+Save and repair checks passed. A desktop Chrome download with D in a global preview exactly matched the accepted file. The example blocked saving, Review issues opened Refine, and a finding centred at inspection zoom. Fit, preview guards, Apply, recheck and actual download passed. Map details now stacks above Save so its actions remain reachable. V3 packaging and scoped lint passed.
+
 Refine selection checks passed. Hover uses a pointer-transparent canvas and the existing connected-region function. Chrome previews of 148 and 94 tiles matched click selection, including Shift and Alt, without a snapshot. Checked pointer exit, Fit and global mode. The 18 layer and Refine regressions and scoped lint passed.
 
 Generation checks passed. The 14 generation tests include validation, seeded equivalence, full pinning and replay. A Chrome check pinned Players and Size, ran the worker with R, switched editors, reused settings, undid reuse, cancelled a roll and cleared pins. The sidebar kept its bounds. Inspected 1300×850 and 915×585. V3 packaging and scoped lint passed.

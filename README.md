@@ -74,6 +74,8 @@ Choose a **Category**, **Change** and, for larger selections, **Strength**. Avai
 
 Select **Preview local changes**, compare **Original / Proposed**, then **Apply** or **Discard**. The preview reports changed tiles and content removals. Apply creates a history snapshot; **Undo / Redo** steps through accepted edits in the current editing session. Importing or restoring another map starts a new undo sequence.
 
+During a preview, **Save original .Civ5Map** and **D** download the map as it was before the preview. Choose **Apply** first to include the proposed changes.
+
 ### Global changes
 
 ![A cooler global-climate preview with changed tiles and removals shown before Apply](docs/images/v3-refine-global.png)
@@ -86,7 +88,7 @@ Resource redistribution preserves deposit types and quantities where legal desti
 
 ![Grouped terrain, feature and resource findings with corrections in the fixed preview footer](docs/images/v3-refine-repairs.png)
 
-Run **Check map** to group supported terrain, feature, resource and natural-wonder placement problems. Expand a group, select findings and click a finding to highlight its location. **Preview corrections** shows the changes and removals before Apply. Large result sets show the first 100 findings; recheck after correcting them.
+Run **Check map**, or choose **Review issues** if a placement error blocks saving. Expand a group and click a finding to centre and zoom in on its tile. Press **F** to fit the map again. Use the checkboxes to choose fixes. **Preview corrections** shows the changes and removals before Apply. Large result sets show the first 100 findings. Recheck after correcting them.
 
 Try **Map details → Load repair example** for a map with three deliberate problems. Placement checks cover the supported rules; Civ V remains the final check for game compatibility.
 
