@@ -43,3 +43,13 @@ body[data-layout=two-workspaces][data-fit-sidebar] .panel.refine .panel-actions{
 .save-error #review-save{color:var(--brand-night);text-decoration:underline;text-underline-offset:3px}
 .desktop-map-actions:has(.save-error:not([hidden])){z-index:36}
 body[data-layout=two-workspaces]:not(.mobile-simple) .footnote:has(details[open]){z-index:37}
+
+/* The same details panel opens at either the atlas title or the footer. */
+.world-header button#world-title{display:block;max-width:100%;min-height:0;padding:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border-radius:0;background:transparent;font:inherit;letter-spacing:inherit;text-align:left;opacity:1}
+#world-title:is(:hover,:focus-visible):enabled{text-decoration:underline;text-decoration-color:#b89a60;text-underline-offset:3px;text-decoration-thickness:1px;outline:none}
+#map-details{width:min(278px,calc(100vw - 24px));padding:14px 16px 10px;overflow:auto;max-height:calc(100dvh - 64px);overflow-wrap:anywhere;outline:none}
+.at-title #map-details{position:fixed;left:var(--details-x);top:var(--details-y);bottom:auto;max-height:calc(100dvh - var(--details-y) - 12px);max-width:var(--details-width)}
+#details-name{display:block;color:var(--ink);font-weight:500;font-size:12px;margin-bottom:4px}
+#map-details button{display:flex;margin-top:4px;padding:4px 0;min-height:24px;justify-content:flex-start;text-align:left}
+#map-details button:hover{background:none;text-decoration:underline;text-underline-offset:3px}
+#map-details #example-map{color:var(--muted)}

@@ -34,7 +34,7 @@ Standard describes how you want the world to play. The generator chooses the und
 
 Standard generation checks planned starting regions and normalizes nearby resource budgets. This helps compare openings; it does not guarantee equal outcomes in Civ V.
 
-**Map details** shows the seed, premise and assessment notes. **Use this map’s settings** loads a generated snapshot’s source Standard or Advanced controls for another roll with a fresh seed. **Undo settings change** restores your previous drafts until you edit the controls. Refine edits are separate from those source settings. While a map is being built, **Cancel generation** preserves your current map.
+Click the map title or **Map details** to read the premise and assessment notes. For generated maps, **Copy seed** copies the original seed. **Use this map’s settings** loads the source Standard or Advanced controls for another roll with a fresh seed. **Undo settings change** restores your previous drafts until you edit the controls. Refine edits are separate from those source settings. While a map is being built, **Cancel generation** preserves your current map.
 
 ## Advanced options
 
@@ -108,7 +108,7 @@ Drag the canvas to pan and scroll to zoom. The map can move behind the controls.
 
 Hover over the map for tile details and resource quantities; the popup disappears when you move away. **Map view** offers Movement, Freshwater, Settlement potential and Starting balance views. Movement and settlement are terrain estimates; balance compares reachable opening terrain rather than predicting game outcomes. Small enclosed coastal water bodies are inferred as lakes. Starting balance requires at least two valid player starts.
 
-Close Layers with its button, **Escape**, or a click outside the menu. Display controls do not change the saved map.
+After changing a switch or map view, **Reset layers** restores the default display. Close Layers with its button, **Escape**, or a click outside the menu. Display controls do not change the saved map.
 
 ![Navy corners mark the selected history thumbnail; gold marks a bookmarked snapshot](docs/images/v3-history-selection.png)
 

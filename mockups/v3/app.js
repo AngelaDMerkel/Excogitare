@@ -67,7 +67,7 @@ function shownMap(){return !mobileMedia.matches&&preview&&!showOriginal?preview.
 function drawPlannedStarts(c,map){if(window.V3Layers||!layers.starts||mobileMedia.matches)return;c.textAlign='center';c.textBaseline='middle';c.font=`600 ${10/view.zoom}px -apple-system, sans-serif`;for(const start of map.startLocations.filter(s=>!s.cityState)){const {x,y}=center(map,start.y*map.width+start.x);c.fillStyle='#252c40';c.strokeStyle='#f2e8d6';c.lineWidth=1/view.zoom;c.beginPath();c.arc(x,y,9/view.zoom,0,Math.PI*2);c.fill();c.stroke();c.fillStyle='#d9b678';c.fillText(String(start.player+1),x,y+.5/view.zoom);}}
 function renderMap(){ctx.setTransform(viewport.ratio,0,0,viewport.ratio,0,0);ctx.clearRect(0,0,viewport.width,viewport.height);ctx.save();ctx.translate(view.x,view.y);ctx.scale(view.zoom,view.zoom);drawTiles(ctx,shownMap(),layers,mobileMedia.matches?[]:preview&&!showOriginal?preview.changed:[...highlight,...selection]);drawPlannedStarts(ctx,shownMap());window.V3Refine?.drawBoundary(ctx);ctx.restore();if($('zoom-level'))$('zoom-level').textContent=`${Math.round(view.zoom/view.fit*100)}%`;}
 let fitActive=true;
-const fitSelectors='.panel,.world-header,.view-actions,.shelf,.zoom,.map-meta,.preview-bar,.mobile-actions,.prototype-details,.footnote,.shelf-filter,.desktop-save,.desktop-map-actions';
+const fitSelectors='.panel,.world-header,.view-actions,.shelf,.zoom,.map-meta,.preview-bar,.mobile-actions,.footnote,.shelf-filter,.desktop-save,.desktop-map-actions';
 function fittedView(){
   const bounds=canvas.getBoundingClientRect();if(!bounds.width||!bounds.height)return null;
   const sx=viewport.width/bounds.width,sy=viewport.height/bounds.height;
@@ -91,7 +91,45 @@ new ResizeObserver(([entry])=>{
   view.x+=(viewport.width-old.width)/2;view.y+=(viewport.height-old.height)/2;refreshFitReference();
 }).observe($('map-stage'));
 window.addEventListener('v3:sidebar-fit',scheduleFitRefresh);
-document.querySelector('.prototype-info')?.addEventListener('toggle',scheduleFitRefresh);
+if($('map-details')){
+  const details=document.querySelector('.prototype-info'),title=$('world-title'),popover=$('map-details');
+  const summary=details.querySelector('summary');
+  function placeDetails(){
+    if(!details.open||!details.classList.contains('at-title'))return;
+    const anchor=title.getBoundingClientRect();
+    popover.style.setProperty('--details-width',Math.max(216,$('layers-button').getBoundingClientRect().left-anchor.left-16)+'px');
+    popover.style.setProperty('--details-x',Math.min(anchor.left,innerWidth-popover.offsetWidth-12)+'px');
+    popover.style.setProperty('--details-y',anchor.bottom+10+'px');
+  }
+  title.onclick=()=>{
+    const opening=!details.open||!details.classList.contains('at-title');
+    details.classList.toggle('at-title',opening);
+    details.open=opening;
+    if(opening){placeDetails();popover.focus({preventScroll:true});}
+  };
+  details.addEventListener('toggle',()=>{
+    title.setAttribute('aria-expanded',String(details.open));
+    if(!details.open)details.classList.remove('at-title');
+  });
+  document.addEventListener('pointerdown',event=>{
+    if(details.open&&!details.contains(event.target)&&!title.contains(event.target))details.open=false;
+  });
+  document.addEventListener('keydown',event=>{
+    if(details.open&&event.key==='Escape'){
+      const fromTitle=details.classList.contains('at-title');
+      details.open=false;(fromTitle?title:summary).focus({preventScroll:true});
+    }
+  });
+  function syncTitle(){title.disabled=mobileMedia.matches;if(mobileMedia.matches)details.open=false;}
+  mobileMedia.addEventListener('change',syncTitle);syncTitle();
+  window.addEventListener('resize',placeDetails);window.addEventListener('v3:sidebar-fit',placeDetails);
+  $('copy-seed').onclick=async()=>{
+    const seed=settingsSource()?.seed;
+    if(!seed)return;
+    try{await navigator.clipboard.writeText(seed);toast('Seed copied.');}
+    catch{toast('Select the seed in Map details to copy it.');}
+  };
+}
 const controlsObserver=new ResizeObserver(scheduleFitRefresh);
 for(const el of document.querySelectorAll(fitSelectors))controlsObserver.observe(el);
 function zoom(factor,anchor={x:viewport.width/2,y:viewport.height/2}){window.V3Layers?.hideInspector();fitActive=false;const next=Math.max(view.fit/32,Math.min(view.fit*32,view.zoom*factor));view.x=anchor.x-(anchor.x-view.x)*next/view.zoom;view.y=anchor.y-(anchor.y-view.y)*next/view.zoom;view.zoom=next;renderMap();}
@@ -214,7 +252,13 @@ function syncSettingsReuse(){const use=$('use-map-settings'),undo=$('undo-map-se
 if($('use-map-settings'))$('use-map-settings').onclick=()=>{if(guardPreview())return;try{previousSettings=window.V3GenerationControls.reuse(settingsSource());reusedSettingsValues=new Map([...$('generate-panel').querySelectorAll('select,input')].map(input=>[input.id,input.value]));setMode('generate');syncSettingsReuse();document.querySelector('.prototype-info').open=false;toast('Source settings loaded. Generate makes a fresh roll.');}catch(error){toast(error.message);}};
 if($('undo-map-settings'))$('undo-map-settings').onclick=()=>{if(guardPreview()||!previousSettings)return;window.V3GenerationControls.restoreDrafts(previousSettings);previousSettings=null;setMode('generate');syncSettingsReuse();document.querySelector('.prototype-info').open=false;toast('Previous generation settings restored.');};
 for(const event of ['input','change'])$('generate-panel').addEventListener(event,change=>{if(previousSettings&&reusedSettingsValues.get(change.target.id)!==change.target.value){previousSettings=null;syncSettingsReuse();}});
-function updateGenerationSummary(){syncSettingsReuse();const info=$('generation-summary');if(!info)return;const v=current.v3;if(!v){info.textContent=current.source==='imported'?'Imported map. Tile checks and corrections run locally.':'Example map. Generate creates a new world locally.';return;}info.textContent=`${v.version!=='3'?'Created with an earlier generator. Generate again for updated geography. ':''}${v.plan.premise}. Seed ${v.request.seed}. ${v.state==='STALE'?'Edited since generation; the original balance assessment is out of date.':`${v.assessment.starts.length} starting regions checked. ${v.assessment.warnings.join(' ')}`} Civ V assigns starts when loading an ordinary map file.`;}
+function updateGenerationSummary(){
+  syncSettingsReuse();
+  if($('map-details')){
+    $('details-name').textContent=current.title;
+    $('copy-seed').hidden=!settingsSource()?.seed;
+  }
+  const info=$('generation-summary');if(!info)return;const v=current.v3;if(!v){info.textContent=current.source==='imported'?'Imported map. Tile checks and corrections run locally.':'Example map. Generate creates a new world locally.';return;}info.textContent=`${v.version!=='3'?'Created with an earlier generator. Generate again for updated geography. ':''}${v.plan.premise}. Seed ${v.request.seed}. ${v.state==='STALE'?'Edited since generation; the original balance assessment is out of date.':`${v.assessment.starts.length} starting regions checked. ${v.assessment.warnings.join(' ')}`} Civ V assigns starts when loading an ordinary map file.`;}
 function generationUI(progress){for(const id of ['generation-status','mobile-status'])if($(id)){$(id).hidden=!generationPending;$(id).textContent=progress?.candidate>1?`Attempt ${progress.candidate}/${progress.candidates} · ${progress.label}`:progress?.label||'Generating';}$('surprise').innerHTML=generationPending?'Cancel generation':'<span data-icon="shuffle"></span>Generate';icons($('surprise'));if($('mobile-randomise'))$('mobile-randomise').textContent=generationPending?'Cancel':'Randomise';shortcutHint('surprise','G',generationPending?'Cancel generation':'Generate',!generationPending);shortcutHint('mobile-randomise','R',generationPending?'Cancel':'Randomise',!generationPending);busyHistory(historyBusy);}
 async function runGeneration(request,reflectSettings=false){if(generationPending){window.V3Generator.cancel();return;}if(guardPreview())return;generationPending=true;generationUI();try{const result=await window.V3Generator.generate(request,generationUI);generationPending=false;const world={uid:++serial,id:`generated-${serial}`,title:result.map.name,map:result.map,source:'generated',change:'Generated world',seed:result.provenance.request.seed,generationRequest:result.provenance.request,v3:result.provenance};if(await addSnapshot(world)){if(reflectSettings&&result.provenance.request.mode==='STANDARD')window.V3GenerationControls.applyStandard(result.provenance.request.parameters);setCurrent(world);if(result.provenance.assessment.warnings.length)toast(result.provenance.assessment.warnings[0]);}}catch(error){toast(error.name==='AbortError'?'Generation cancelled.':error.message);}finally{generationPending=false;generationUI();}}
 $('surprise').onclick=()=>runGeneration(window.V3GenerationControls.read());

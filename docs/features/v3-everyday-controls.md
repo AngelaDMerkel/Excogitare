@@ -10,6 +10,8 @@
 
 ## Status
 
+Navigation checks passed. Checked the unboxed title with Escape and outside dismissal, real generated seed copy, reuse and unchanged camera. Layers reset restored switches and Normal view and removed the legend. Inspected compact desktop and phone layouts. Clipboard permission failures leave the displayed seed available to select.
+
 History checks passed in Chrome for empty, filtered and hidden states, last bookmark removal, keyboard recovery and reload. Filtering preserved the current ID, map position, zoom and stored snapshots. Hover and focus identified the applied change, tile count and sequence. Older snapshots omit missing counts. Visibility is page-local. Shared menu lint and V3 packaging passed.
 
 Save and repair checks passed. A desktop Chrome download with D in a global preview exactly matched the accepted file. The example blocked saving, Review issues opened Refine, and a finding centred at inspection zoom. Fit, preview guards, Apply, recheck and actual download passed. Map details now stacks above Save so its actions remain reachable. V3 packaging and scoped lint passed.
