@@ -1,0 +1,13 @@
+# V3 everyday controls
+
+## Contract and checks
+
+- **Generate.** A desktop user can pin Standard choices, edit them, randomise the rest by button or R, and release all pins. Keep the same seeded draws for unpinned fields. Validate overrides before generation. Emit ordinary resolved Standard requests to planning and snapshot history. Do not change Advanced Generate, mobile roll limits, map formats or the geography algorithms. Pins belong to the current draft. Keep the current world and controls on failure or cancellation. Show the attempt number on retries.
+- **Refine.** Preview connected regions and size on hover using the same adjacency rules as click. Keep committed selection distinct and show the Shift and Alt/Option gestures. Clear on navigation and tool changes. No edits or snapshot writes until Apply. Keep the existing preview comparison and stale assessment rules.
+- **Save and repair.** Label accepted-map downloads explicitly during preview, including D. Keep independent snapshot downloads. Give actionable, persistent feedback for blocked desktop saves. Review must lead to the appropriate checks and let the user locate an issue, without applying repairs or losing previews. Retain removal counts, validation, byte verification, and F to fit.
+- **Navigation.** Integrate All, Bookmarked and Hidden into the existing carousel, with transient snapshot identification and no changes to retention, selection or camera. Link the title to map details and seed reuse, offer a display-only Layers reset. Preserve the unboxed title, stable sidebar, two mobile actions and map framing.
+- **Evidence.** Check mouse and keyboard workflows, changes across reloads, equivalent request replay, errors and no unintended edits. Update the guide, run V3 regressions, lint, type and build checks, and check Alpine where available. No new selective regeneration, file format, multiplayer or game compatibility claims.
+
+## Status
+
+In progress. Review the register and final diff against these criteria after browser checks.
