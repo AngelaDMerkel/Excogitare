@@ -54,7 +54,14 @@
     <div class="preview-bar paper" id="preview-bar" hidden><div class="preview-copy"><strong id="preview-title">Add woodland</strong><span id="preview-detail"></span></div><button class="outline" id="compare" aria-pressed="false">Show original</button><button class="text-button" id="discard">Discard</button><button class="primary" id="accept">Apply<span data-icon="check"></span></button></div>
     <div class="drop-target" id="drop-target" hidden><span data-icon="upload"></span><h2>Import .Civ5Map</h2></div>
   </section>
-  <section class="shelf" aria-label="Map history" aria-roledescription="carousel"><div class="world-list" id="world-list"></div></section>
+  <section class="shelf" aria-label="Map history" aria-roledescription="carousel">
+    <label class="history-visibility"><select id="history-visibility" aria-label="History">
+      <option value="all">All</option><option value="bookmarked">Bookmarked</option><option value="hidden">Hidden</option>
+    </select></label>
+    <small id="history-empty" role="status" hidden>No bookmarks</small>
+    <div class="world-list" id="world-list"></div>
+  </section>
+  <div id="snapshot-tip" class="paper" aria-hidden="true" hidden><strong></strong><span></span></div>
   <footer class="footnote"><details class="prototype-info"><summary>Map details<span data-icon="chevron"></span></summary><div class="paper prototype-details"><p id="generation-summary">Example map. Generate creates a new world locally. History retains the latest 100 maps in this browser. Civ V assigns starts when loading an ordinary map file.</p><button class="text-button full" id="use-map-settings" hidden>Use this map’s settings</button><button class="text-button full" id="undo-map-settings" hidden>Undo settings change</button><button class="text-button" id="example-map">Load repair example</button></div></details></footer>
   <div class="toast paper" id="toast" role="status" aria-live="polite" hidden></div>
 <div class="mobile-actions"><button class="primary" id="mobile-randomise">Randomise</button><a class="outline" id="mobile-save" href="#" role="button">Save</a><small id="mobile-status" role="status" hidden></small></div>

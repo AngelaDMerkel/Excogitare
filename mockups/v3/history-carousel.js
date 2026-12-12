@@ -9,3 +9,35 @@
   }
   new ResizeObserver(align).observe(panel);window.addEventListener('resize',align);window.addEventListener('v3:sidebar-fit',align);align();
 })();
+
+// Identify similar revisions without adding permanent captions to the carousel.
+(() => {
+  const tip=document.getElementById('snapshot-tip'),list=document.getElementById('world-list');
+  if(!tip)return;
+  let timer;
+  function hide(){clearTimeout(timer);tip.hidden=true;}
+  function show(event){
+    const card=event.target.closest('.world-card');
+    if(!card||card.contains(event.relatedTarget))return;
+    hide();
+    timer=setTimeout(()=>{
+      if(!card.isConnected||!card.getClientRects().length)return;
+      const rect=card.getBoundingClientRect(),bounds=list.getBoundingClientRect();
+      if(rect.top>=bounds.bottom||rect.bottom<=bounds.top)return;
+      tip.querySelector('strong').textContent=card.dataset.name;
+      tip.querySelector('span').textContent=card.dataset.detail;
+      tip.hidden=false;
+      tip.style.right=`${innerWidth-rect.left+12}px`;
+      tip.style.top=`${Math.max(8,Math.min(innerHeight-tip.offsetHeight-8,rect.top+(rect.height-tip.offsetHeight)/2))}px`;
+    },event.type==='focusin'?0:420);
+  }
+  list.addEventListener('pointerover',show);
+  list.addEventListener('pointerout',event=>{if(!event.target.closest('.world-card')?.contains(event.relatedTarget))hide();});
+  list.addEventListener('focusin',show);
+  list.addEventListener('focusout',hide);
+  list.addEventListener('scroll',hide);
+  list.addEventListener('click',hide);
+  window.addEventListener('resize',hide);
+  window.addEventListener('blur',hide);
+  document.addEventListener('keydown',event=>{if(event.key==='Escape')hide();});
+})();

@@ -1,6 +1,8 @@
 /* Field-anchored menus; existing selects and change handlers own the settings. */
 (() => {
   const root=document.getElementById('generate-panel');if(!root)return;const roots=[root];
+  const historyPicker=document.getElementById('history-visibility');
+  if(historyPicker)roots.push(historyPicker.closest('.shelf'));
   const chevron='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>';
   const caution='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" aria-hidden="true"><path d="M7 2.5a1.2 1.2 0 0 1 2 0l5.5 10a1 1 0 0 1-.9 1.5H2.4a1 1 0 0 1-.9-1.5Z"/><path d="M8 6v3m0 2v.5"/></svg>';
   const check='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m3 8 3 3 7-7"/></svg>';
@@ -56,7 +58,8 @@
     const up=height>below&&above>below,room=Math.max(0,up?above:below);
     if(room<40){close(true);return;}
     menu.style.maxHeight=`${room}px`;
-    menu.style.left=`${Math.max(12,Math.min(anchor.left,innerWidth-width-12))}px`;
+    const left=active.input===historyPicker?anchor.right-width:anchor.left;
+    menu.style.left=`${Math.max(12,Math.min(left,innerWidth-width-12))}px`;
     menu.style.top=`${up?anchor.top-Math.min(height,room)-6:anchor.bottom+6}px`;
   }
   function choose(value){

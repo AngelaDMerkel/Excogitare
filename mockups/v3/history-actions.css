@@ -17,3 +17,16 @@
 /* Approved 01: selection is separate from gold bookmarks and keyboard focus. */
 body[data-snapshot-selection=corners] .world-card.current::before{display:none}
 body[data-snapshot-selection=corners] .world-card.current::after{content:"";position:absolute;inset:-3px;pointer-events:none;background:linear-gradient(#252c40,#252c40) left top/9px 1.5px no-repeat,linear-gradient(#252c40,#252c40) left top/1.5px 9px no-repeat,linear-gradient(#252c40,#252c40) right top/9px 1.5px no-repeat,linear-gradient(#252c40,#252c40) right top/1.5px 9px no-repeat,linear-gradient(#252c40,#252c40) left bottom/9px 1.5px no-repeat,linear-gradient(#252c40,#252c40) left bottom/1.5px 9px no-repeat,linear-gradient(#252c40,#252c40) right bottom/9px 1.5px no-repeat,linear-gradient(#252c40,#252c40) right bottom/1.5px 9px no-repeat}
+
+/* Keep the history picker out of the scrolling, faded thumbnail list. */
+body[data-layout=two-workspaces][data-history-layout=right]:not(.mobile-simple) .shelf:has(.history-visibility){top:62px;height:max(0px,calc(var(--history-menu-end,85vh) - 94px))}
+.history-visibility{width:88px;flex:none;pointer-events:auto;font-size:10px}
+.history-visibility>label{display:none}
+.history-visibility select{height:30px}
+.history-visibility .select-trigger{padding:5px 6px;gap:2px;box-shadow:0 3px 12px #252c400a}
+.history-visibility .select-arrow svg{width:10px;height:10px}
+#history-empty{font-size:10px;color:var(--muted);padding-top:4px}
+#snapshot-tip{position:fixed;z-index:34;pointer-events:none;max-width:min(235px,40vw);padding:9px 12px;border-radius:7px;font-size:11px;line-height:1.4;overflow-wrap:anywhere}
+#snapshot-tip strong{display:block;color:var(--brand-night);font-weight:500}
+#snapshot-tip span{display:block;color:var(--muted);font-size:10px;margin-top:2px}
+body.mobile-simple #snapshot-tip{display:none}

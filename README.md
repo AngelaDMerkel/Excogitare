@@ -112,7 +112,7 @@ Close Layers with its button, **Escape**, or a click outside the menu. Display c
 
 ![Navy corners mark the selected history thumbnail; gold marks a bookmarked snapshot](docs/images/v3-history-selection.png)
 
-History stores up to **100 snapshots**, newest first. Click a thumbnail to restore it; navy corner marks show the selected map. Hover over a thumbnail, or focus it with the keyboard, to reveal:
+History stores up to **100 snapshots**, newest first. Choose **All**, **Bookmarked** or **Hidden** below Layers without changing the current map. Each new session starts with All. Navy corners mark the selected snapshot. Click a thumbnail to restore it. Hover or focus it to identify a revision and reveal its actions.
 
 - **Bookmark** at the upper right: keeps that snapshot in browser history. Gold means bookmarked; click again to remove the bookmark.
 - **Download** at the lower right: saves that snapshot as a `.Civ5Map` without switching away from the current map or a Refine preview.

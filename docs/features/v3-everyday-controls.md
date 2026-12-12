@@ -10,6 +10,8 @@
 
 ## Status
 
+History checks passed in Chrome for empty, filtered and hidden states, last bookmark removal, keyboard recovery and reload. Filtering preserved the current ID, map position, zoom and stored snapshots. Hover and focus identified the applied change, tile count and sequence. Older snapshots omit missing counts. Visibility is page-local. Shared menu lint and V3 packaging passed.
+
 Save and repair checks passed. A desktop Chrome download with D in a global preview exactly matched the accepted file. The example blocked saving, Review issues opened Refine, and a finding centred at inspection zoom. Fit, preview guards, Apply, recheck and actual download passed. Map details now stacks above Save so its actions remain reachable. V3 packaging and scoped lint passed.
 
 Refine selection checks passed. Hover uses a pointer-transparent canvas and the existing connected-region function. Chrome previews of 148 and 94 tiles matched click selection, including Shift and Alt, without a snapshot. Checked pointer exit, Fit and global mode. The 18 layer and Refine regressions and scoped lint passed.

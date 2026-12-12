@@ -133,7 +133,14 @@ function syncSnapshotBookmark(row,world){const button=row.querySelector('.histor
 async function toggleSnapshotBookmark(world,row){
   if(historyBusy||generationPending)return;
   const kept=!world.kept;busyHistory(true);
-  try{if(!history.includes(world))throw new Error('This snapshot is no longer in history.');if(historyStore){if(!world.historyId)throw new Error('This snapshot has not been stored yet.');await historyStore.setKept(world.historyId,kept);}world.kept=kept;syncSnapshotBookmark(row,world);if(world===current)updateKeep();}
+  try{if(!history.includes(world))throw new Error('This snapshot is no longer in history.');if(historyStore){if(!world.historyId)throw new Error('This snapshot has not been stored yet.');await historyStore.setKept(world.historyId,kept);}world.kept=kept;syncSnapshotBookmark(row,world);if(world===current)updateKeep();
+    if(historyVisibility?.value==='bookmarked'){
+      const next=row.nextElementSibling||row.previousElementSibling;
+      const focused=row.contains(document.activeElement);
+      row.remove();updateVisibleHistory();
+      if(focused)(next?.querySelector('.world-card')||$('menu-history-visibility')).focus({preventScroll:true});
+    }
+  }
   catch(error){toast(`Could not ${kept?'bookmark this snapshot':'remove this bookmark'}. ${error.message}`);}
   finally{busyHistory(false);}
 }
@@ -146,18 +153,34 @@ function snapshotRow(card,world){
   for(const action of [bookmark,download])action.setAttribute('aria-disabled',String(historyBusy||generationPending));
   row.append(bookmark,download);icons(row);syncSnapshotBookmark(row,world);return row;
 }
+const historyVisibility=$('history-visibility');
+if(historyVisibility)historyVisibility.onchange=()=>{renderShelf();$('world-list').scrollTop=0;};
+function updateVisibleHistory(){
+  if(!historyVisibility)return;
+  const list=$('world-list');
+  list.hidden=historyVisibility.value==='hidden'||!list.childElementCount;
+  $('history-empty').hidden=historyVisibility.value!=='bookmarked'||!!list.childElementCount;
+}
 function renderShelf(){
   thumbnailObserver.disconnect();
   const count=history.filter(w=>w.kept).length;if(!count)showKept=false;
   const filter=$('kept-only');if(filter){filter.disabled=!count;filter.setAttribute('aria-pressed',String(showKept));filter.setAttribute('aria-label',showKept?'Show all maps':'Show kept maps');filter.title=showKept?'Show all maps':'Show kept maps';}
   // Reverse a display copy; storage stays oldest-first for retention.
-  const worlds=history.filter(w=>!showKept||w.kept).reverse(),list=$('world-list'),restoreFocus=list.contains(document.activeElement);list.replaceChildren();
+  const bookmarksOnly=showKept||historyVisibility?.value==='bookmarked';
+  const worlds=history.filter(w=>!bookmarksOnly||w.kept).reverse(),list=$('world-list'),restoreFocus=list.contains(document.activeElement);list.replaceChildren();
+  if($('snapshot-tip'))$('snapshot-tip').hidden=true;
   for(const world of worlds){
-    const b=document.createElement('button');b.className=`world-card${world===current?' current':''}`;b.setAttribute('aria-label',`Restore ${world.title} — ${world.change}${$('keep-world')&&world.kept?', kept':''}`);b.title=`${world.title} · ${world.change}`;b.setAttribute('aria-pressed',String(world===current));
+    const b=document.createElement('button');b.className=`world-card${world===current?' current':''}`;
+    const detail=[world.change,world.changedCount?`${world.changedCount.toLocaleString()} tile${world.changedCount===1?'':'s'}`:'',world.historySequence?`#${world.historySequence}`:''].filter(Boolean).join(' · ');
+    b.setAttribute('aria-label',`Restore ${world.title} — ${detail}${$('keep-world')&&world.kept?', kept':''}`);
+    if($('snapshot-tip')){b.dataset.name=world.title;b.dataset.detail=detail;}else b.title=`${world.title} · ${world.change}`;
+    b.setAttribute('aria-pressed',String(world===current));
     const c=document.createElement('canvas');c.width=192;c.height=112;c.setAttribute('aria-hidden','true');b.append(c);thumbnailWorlds.set(c,world);
     if($('keep-world')&&world.kept){const mark=document.createElement('span');mark.className='saved-dot';mark.setAttribute('aria-hidden','true');b.append(mark);}
-    b.onclick=()=>{if(!guardPreview())setCurrent(world);};list.append(snapshotActions?snapshotRow(b,world):b);thumbnailObserver.observe(c);
+    b.onclick=()=>{if(!guardPreview())setCurrent(world);};list.append(snapshotActions?snapshotRow(b,world):b);
+    if(thumbnailCache.has(world))paintThumbnail(c,world);else thumbnailObserver.observe(c);
   }
+  updateVisibleHistory();
   if(restoreFocus)list.querySelector('.current')?.focus({preventScroll:true});
 }
 function busyHistory(busy){historyBusy=busy;document.body.setAttribute('aria-busy',String(busy||generationPending));for(const id of ['mobile-save','desktop-save'])if($(id))$(id).setAttribute('aria-disabled',String(busy||generationPending));for(const action of document.querySelectorAll('.history-action'))action.setAttribute('aria-disabled',String(busy||generationPending));for(const id of ['surprise','randomise-all','unpin-all','mobile-randomise','accept','discard','keep-world'])if($(id))$(id).disabled=busy||(generationPending&&!['surprise','mobile-randomise'].includes(id));for(const input of document.querySelectorAll('.panel select,.panel input'))input.disabled=busy||generationPending;window.V3Refine?.sync();syncSettingsReuse();}
@@ -223,7 +246,7 @@ function startPreview(map,title,detail,kind){const changed=changedTiles(map);if(
 function endPreview(){preview=null;syncSaveTarget();showOriginal=false;$('preview-bar').hidden=true;highlight=[];window.V3Refine?.sync();syncSettingsReuse();renderMap();}
 $('compare').onclick=()=>{if(!preview)return;showOriginal=!showOriginal;$('compare').textContent=showOriginal?'Show proposed':'Show original';$('compare').setAttribute('aria-pressed',String(showOriginal));window.V3Refine?.sync();renderMap();};
 $('discard').onclick=()=>{endPreview();};
-$('accept').onclick=async()=>{if(!preview||historyBusy||generationPending)return;const before=current,draft=preview,accepted={...current,map:draft.map,uid:++serial,kept:false,change:draft.title,...(current.v3?{v3:{...current.v3,state:'STALE'}}:{})};if(accepted.map.structure){accepted.map.structure={...accepted.map.structure,evidenceState:'STALE',staleReason:'Map edited in Refine; reassessment is required.'};}if(!await addSnapshot(accepted))return;endPreview();setCurrent(accepted,{reason:'refine',keepSelection:!!window.V3Refine,keepView:!!window.V3Refine});window.V3Refine?.accepted(before,accepted);if(draft.kind==='repair')checkTerrain();};
+$('accept').onclick=async()=>{if(!preview||historyBusy||generationPending)return;const before=current,draft=preview,accepted={...current,map:draft.map,uid:++serial,kept:false,change:draft.title,changedCount:draft.changed.length,...(current.v3?{v3:{...current.v3,state:'STALE'}}:{})};if(accepted.map.structure){accepted.map.structure={...accepted.map.structure,evidenceState:'STALE',staleReason:'Map edited in Refine; reassessment is required.'};}if(!await addSnapshot(accepted))return;endPreview();setCurrent(accepted,{reason:'refine',keepSelection:!!window.V3Refine,keepView:!!window.V3Refine});window.V3Refine?.accepted(before,accepted);if(draft.kind==='repair')checkTerrain();};
 function nudge(kind){if(guardPreview())return;const map=structuredClone(current.map),forest=map.features.findIndex(f=>f==='FEATURE_FOREST'),area=new Set(selection);const candidates=map.tiles.flatMap((t,i)=>(!area.size||area.has(i))&&!window.V3ExistingRules.isWaterTerrain(map,t)&&t.wonder===255&&(kind==='pass'?t.elevation===2:t.elevation<2&&t.feature===255&&/GRASS|PLAINS|TUNDRA/.test(map.terrains[t.terrain]||''))?[i]:[]);if(!candidates.length||(kind==='green'&&forest<0)){toast('No suitable tiles in this area.');return;}const cx=map.width*.56,cy=map.height*.48;candidates.sort((a,b)=>(a%map.width-cx)**2+(Math.floor(a/map.width)-cy)**2-((b%map.width-cx)**2+(Math.floor(b/map.width)-cy)**2));const anchor=candidates[0],near=area.size?candidates:candidates.filter(i=>Math.hypot(i%map.width-anchor%map.width,Math.floor(i/map.width)-Math.floor(anchor/map.width))<5).slice(0,kind==='pass'?5:22);for(const i of near){if(kind==='pass')map.tiles[i].elevation=1;else map.tiles[i].feature=forest;}startPreview(map,kind==='pass'?'Lower mountains':'Add woodland','','tweak');}
 document.querySelectorAll('[data-tweak]').forEach(b=>b.onclick=()=>nudge(b.dataset.tweak));
 function selectedIssues(){return [...$('issues').querySelectorAll('input:checked')].map(i=>i.value);}
