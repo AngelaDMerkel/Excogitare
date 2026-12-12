@@ -10,6 +10,8 @@
 
 ## Status
 
+Refine selection checks passed. Hover uses a pointer-transparent canvas and the existing connected-region function. Chrome previews of 148 and 94 tiles matched click selection, including Shift and Alt, without a snapshot. Checked pointer exit, Fit and global mode. The 18 layer and Refine regressions and scoped lint passed.
+
 Generation checks passed. The 14 generation tests include validation, seeded equivalence, full pinning and replay. A Chrome check pinned Players and Size, ran the worker with R, switched editors, reused settings, undid reuse, cancelled a roll and cleared pins. The sidebar kept its bounds. Inspected 1300×850 and 915×585. V3 packaging and scoped lint passed.
 
 In progress. Review the register and final diff against these criteria after browser checks.

@@ -108,10 +108,14 @@
   balance.onclick=reviewBalance;
   function sync(){
     if(!previewButton)return;
+    clearRegionHover();
     const busy=historyBusy||generationPending||restoring;
     const whole=scopeValue==='whole',globalCount=globalChanges().length;areaCount.textContent=`${whole?savedArea.length:selection.length} tile${(whole?savedArea.length:selection.length)===1?'':'s'}`;globalStatus.textContent=globalCount?`${globalCount} change${globalCount===1?'':'s'}`:'Whole map';scope.select.value=scopeValue;clear.hidden=!selection.length;
     if(selectionField){selectionField.select.value=tool==='region'?'region':tool==='tile'?'tile':'area';regionChoice.select.value=regionType.select.value;areaShapeField.select.value=areaShapeValue;(regionChoice.select.closest('.rf-field')||regionChoice.row).hidden=tool!=='region';(areaShapeField.select.closest('.rf-field')||areaShapeField.row).hidden=!['rectangle','outline'].includes(tool);selectMode=mode==='refine'&&!mobileMedia.matches&&!whole&&tool==='rectangle'&&!preview&&!busy;document.querySelector('#map-stage').classList.toggle('selecting',selectMode);}
-    if(regionHint){regionHint.hidden=whole||tool!=='region'||!!preview;regionHint.textContent={terrain:'Click a tile to select its connected terrain.',landmass:'Click land to select the whole landmass.',woodland:'Click forest or jungle to select its connected area.',highlands:'Click hills or mountains to select their connected area.',water:'Click water to select the whole water body.'}[regionType.select.value];}
+    if(regionHint){regionHint.hidden=whole||tool!=='region'||!!preview;regionHint.textContent={terrain:'Click a tile to select its connected terrain.',landmass:'Click land to select the whole landmass.',woodland:'Click forest or jungle to select its connected area.',highlands:'Click hills or mountains to select their connected area.',water:'Click water to select the whole water body.'}[regionType.select.value];
+      const modifiers=make('span','rf-modifiers','Shift-click adds · Alt/Option-click removes');
+      regionHint.append(modifiers);
+    }
     regionButton.setAttribute('aria-pressed',String(!whole&&tool==='region'));outlineButton.setAttribute('aria-pressed',String(!whole&&tool==='outline'));regionType.row.hidden=whole||tool!=='region';document.body.dataset.selectionTool=mode==='refine'&&!whole?tool:'none';
     for(const control of editControls)control.disabled=!!preview||busy;editor.inert=!!preview||busy;area.inert=!!preview||busy;issueList.inert=!!preview||busy;globalBox.inert=!!preview||busy;localBox.inert=!!preview||busy;
     for(const radio of editor.querySelectorAll('input[type=radio]'))radio.checked=radio.value===action;
@@ -163,18 +167,59 @@
   });
   for(const type of ['pointercancel','lostpointercapture'])canvas.addEventListener(type,()=>{selectDown=null;});
   canvas.addEventListener('keydown',event=>{if(!outlining)return;if(event.key==='Enter'){event.preventDefault();finishBoundary();}else if(event.key==='Escape'){event.preventDefault();outlinePoints=[];outlining=false;sync();renderMap();}else if(event.key==='Backspace'){event.preventDefault();outlinePoints.pop();sync();renderMap();}});
+  function drawRegion(context,map,cells,hover=false){
+    context.save();
+    context.fillStyle=hover?'#fffdf91f':'#d9b67832';
+    context.strokeStyle=hover?'#364763cc':'#6c7050';
+    context.lineWidth=(hover?1.25:1.5)/view.zoom;
+    for(const index of cells){const p=center(map,index);hex(context,p.x,p.y);context.fill();}
+    context.beginPath();
+    for(const index of cells){
+      const p=center(map,index);
+      for(let edge=0;edge<6;edge++){
+        if(cells.has(regions.neighbor(map,index,edge)))continue;
+        const a=points[edge],b=points[(edge+1)%6];
+        context.moveTo(p.x+a[0],p.y+a[1]);context.lineTo(p.x+b[0],p.y+b[1]);
+      }
+    }
+    context.stroke();context.restore();
+  }
   function drawSelection(context,map){
     if(preview||mobileMedia.matches||mode!=='refine'||!selection.length)return;
-    const selected=new Set(selection);context.fillStyle='#d9b67832';context.strokeStyle='#6c7050';context.lineWidth=1.5/view.zoom;
-    for(const index of selected){const point=center(map,index);hex(context,point.x,point.y);context.fill();context.beginPath();for(let edge=0;edge<6;edge++){if(selected.has(regions.neighbor(map,index,edge)))continue;const a=points[edge],b=points[(edge+1)%6];context.moveTo(point.x+a[0],point.y+a[1]);context.lineTo(point.x+b[0],point.y+b[1]);}context.stroke();}
+    drawRegion(context,map,new Set(selection));
   }
+  // Hover changes only the overlay. Avoid repainting every map tile under the pointer.
+  const regionOverlay=make('canvas','rf-hover');
+  regionOverlay.setAttribute('aria-hidden','true');regionOverlay.hidden=true;canvas.after(regionOverlay);
+  let hoverCells=null;
+  function clearRegionHover(){
+    hoverCells=null;regionOverlay.hidden=true;
+  }
+  function previewRegion(index){
+    if(mode!=='refine'||tool!=='region'||scopeValue!=='selected'||!localBox.open||
+       mobileMedia.matches||preview||historyBusy||generationPending||restoring||drag){
+      clearRegionHover();return 0;
+    }
+    if(hoverCells?.has(index))return hoverCells.size;
+    const cells=regions.connected(current.map,index,regionType.select.value);
+    if(!cells.length){clearRegionHover();return 0;}
+    hoverCells=new Set(cells);
+    regionOverlay.width=canvas.width;regionOverlay.height=canvas.height;
+    const context=regionOverlay.getContext('2d');
+    context.scale(viewport.ratio,viewport.ratio);context.translate(view.x,view.y);context.scale(view.zoom,view.zoom);
+    drawRegion(context,current.map,hoverCells,true);
+    regionOverlay.hidden=false;
+    return cells.length;
+  }
+  window.addEventListener('resize',clearRegionHover);
+  window.addEventListener('v3:sidebar-fit',clearRegionHover);
   function drawBoundary(context){
     if(mode!=='refine'||mobileMedia.matches||preview||!outlinePoints.length)return;
     context.save();context.strokeStyle='#252c40';context.lineWidth=1.5/view.zoom;context.setLineDash([4/view.zoom,3/view.zoom]);context.beginPath();outlinePoints.forEach((p,i)=>i?context.lineTo(p.x,p.y):context.moveTo(p.x,p.y));if(outlinePoints.length>2)context.closePath();context.stroke();context.setLineDash([]);for(const p of outlinePoints){context.beginPath();context.arc(p.x,p.y,3/view.zoom,0,Math.PI*2);context.fillStyle='#fffdf9';context.fill();context.stroke();}context.restore();
   }
   function selectionChanged(){if(mode==='refine'&&scopeValue==='selected'&&!preview&&!mobileMedia.matches)savedArea=[...selection];sync();}
   document.addEventListener('v3-workspace-change',()=>{outlinePoints=[];outlining=false;selectDown=null;if(mode==='refine'&&scopeValue==='selected')selection=savedArea.filter(i=>i<current.map.tiles.length);sync();renderMap();});
-  window.V3Refine={sync,worldChanged,accepted,selectionChanged,drawSelection,drawBoundary,hitTest,check:checkRefine};
+  window.V3Refine={sync,worldChanged,accepted,selectionChanged,drawSelection,drawBoundary,hitTest,check:checkRefine,previewRegion,clearRegionHover};
   document.dispatchEvent(new Event('v3:refine-ready'));
   sync();
 })();

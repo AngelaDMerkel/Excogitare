@@ -66,7 +66,7 @@ Choose **Select by**:
 
 | Selection | How to use it |
 |---|---|
-| **Geographic region** | Choose a region type, then click the map. Shift-click adds a region; Alt/Option-click removes one. |
+| **Geographic region** | Hover to see the boundary and tile count, then click to select. Shift-click adds a region. Alt/Option-click removes one. |
 | **Area** | Drag a rectangle, or click custom-boundary corners and choose **Finish boundary**. Enter finishes; Escape cancels an unfinished boundary. |
 | **Single tile** | Click one hex. |
 

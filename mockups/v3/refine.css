@@ -28,3 +28,6 @@
 
 [data-refine-ui] .refine-review #preview-detail{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.25}
 body.mobile-simple .refine-footer{display:none!important}
+
+.map-stage .rf-hover{position:absolute;inset:0;pointer-events:none}
+.rf-modifiers{display:block}
