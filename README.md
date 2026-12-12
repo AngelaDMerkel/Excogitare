@@ -14,6 +14,8 @@ Generation and editing run locally in your browser. No account is required.
 
 Start with **Randomise all** to discover a world. It chooses fresh Standard settings, generates the map, then shows the chosen values so you can make small adjustments. **Generate** keeps your settings and creates another map.
 
+Hover over a Standard field or focus it with the keyboard to reveal its pin. Pin **Players** and **Size**, for example, then choose **Randomise remaining** to explore new maps for the same group. You can still edit a pinned value. Pins apply to desktop randomisation until you unpin them, load another Standard setup or reload the page. **Unpin all** restores the full roll.
+
 Standard describes how you want the world to play. The generator chooses the underlying map type and develops its geography, climate and resources. Geometry defines the available space: local landforms keep consistent proportions while their growth and arrangement respond to the canvas boundaries.
 
 | Control | What it changes |
@@ -119,7 +121,7 @@ Bookmarks count toward the 100-snapshot limit. New snapshots replace the oldest 
 
 | Key | Action |
 |---|---|
-| **R** | Randomise all settings and generate a map. |
+| **R** | Randomise unpinned Standard settings and generate a map. |
 | **G** | Generate using the current settings. |
 | **F** | Fit and centre the map between the controls. |
 | **D** | Download the accepted map as `.Civ5Map`. |

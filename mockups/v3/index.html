@@ -29,7 +29,14 @@
         <section class="terrain-check" aria-labelledby="terrain-heading"><div class="label-row"><h3 id="terrain-heading">Tile legality</h3><span id="issue-count" class="quiet-tag">Not checked</span></div><button class="outline full" id="check-terrain"><span data-icon="scan"></span>Check terrain</button><div id="issues" hidden></div></section>
       </section>
     </div>
-    <div class="panel-actions"><small class="generation-status" id="generation-status" role="status" hidden></small><button class="primary full" id="surprise"><span data-icon="shuffle"></span>Generate</button><button class="text-button full randomise-all" id="randomise-all">Randomise all</button></div>
+    <div class="panel-actions">
+      <small class="generation-status" id="generation-status" role="status" hidden></small>
+      <button class="primary full" id="surprise"><span data-icon="shuffle"></span>Generate</button>
+      <div class="roll-actions">
+        <button class="text-button full randomise-all" id="randomise-all">Randomise all</button>
+        <button class="text-button" id="unpin-all" hidden>Unpin all</button>
+      </div>
+    </div>
   </aside>
   <div class="desktop-map-actions" role="group" aria-label="Map actions">
     <a class="desktop-save paper" id="desktop-save" href="#" role="button"><span data-icon="download"></span>Save .Civ5Map</a>

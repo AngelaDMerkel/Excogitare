@@ -30,3 +30,9 @@ body[data-layout=two-workspaces][data-fit-sidebar] #standard-generation[hidden]{
 /* Refine uses Generate's frame without presenting its controls or reserving an empty footer. */
 body[data-layout=two-workspaces][data-fit-sidebar] #generate-panel[hidden]{display:block!important;position:absolute;inset:0 0 auto;height:0;overflow:hidden;visibility:hidden;pointer-events:none}
 body[data-layout=two-workspaces][data-fit-sidebar] .panel.refine .panel-actions{display:block;position:absolute;left:0;right:0;bottom:0;visibility:hidden;pointer-events:none}
+
+.roll-actions{display:flex;align-items:baseline;gap:6px}
+.roll-actions .randomise-all{flex:1;width:auto}
+#unpin-all{min-height:31px;padding:5px 8px}
+.roll-actions .text-button:hover{color:var(--brand-night);text-decoration:underline;text-underline-offset:3px}
+.panel-actions:has(.generation-status:not([hidden])) .roll-actions{visibility:hidden}

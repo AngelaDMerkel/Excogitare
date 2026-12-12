@@ -10,4 +10,6 @@
 
 ## Status
 
+Generation checks passed. The 14 generation tests include validation, seeded equivalence, full pinning and replay. A Chrome check pinned Players and Size, ran the worker with R, switched editors, reused settings, undid reuse, cancelled a roll and cleared pins. The sidebar kept its bounds. Inspected 1300×850 and 915×585. V3 packaging and scoped lint passed.
+
 In progress. Review the register and final diff against these criteria after browser checks.
