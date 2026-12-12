@@ -1,3 +1,7 @@
+import type { TileProtectionMask } from '../authoring-schema.ts';
+import { deterministicPassSeed } from '../generation-pass-graph.ts';
+import { reconstructCiv5RiverEdgeSystems } from '../rivers.ts';
+import { openingAreas } from './openings.ts';
 import type { Civ5Map, Civ5Tile } from '../civ5-map.ts';
 import { featurePlacementVerdict, resourcePlacementVerdict, wonderPlacementVerdict, isWaterTerrain } from '../civ5-rules.ts';
 import { adjacency, noise } from './spatial.ts';
@@ -12,7 +16,7 @@ export type GlobalRefinement = {
   resources: 'unchanged' | 'fewer' | 'more' | 'redistribute';
   strength: RefineStrength;
 };
-export type RefineResult = { map: Civ5Map; changed: number[]; removedFeatures: number; removedResources: number; movedResources: number; addedResources: number };
+export type RefineResult = { skipped: number; affectedOpenings: number; effect?: string; map: Civ5Map; changed: number[]; removedFeatures: number; removedResources: number; movedResources: number; addedResources: number };
 const strengths = { light: .2, moderate: .5, strong: 1 };
 
 function selected(map: Civ5Map, indices: number[]) {
@@ -28,39 +32,83 @@ function fraction(strength: RefineStrength) {
 }
 function rank(map: Civ5Map, indices: number[], amount: number, score: (i: number) => number = () => 0) {
   // Coherent spatial variation avoids a row-order bias; existing geography supplies the main rank.
-  const value = (i: number) => score(i) + noise(i % map.width / 5, Math.floor(i / map.width) / 5, 7411) * .25;
+  const seed = deterministicPassSeed(map.generation?.seed || map.name, 'V3:refine', 1);
+  const value = (i: number) => score(i) + noise(i % map.width / 5, Math.floor(i / map.width) / 5, seed) * .25;
   return [...indices].map(i => ({ i, score: value(i) })).sort((a, b) => b.score - a.score || a.i - b.i).slice(0, Math.ceil(indices.length * amount)).map(x => x.i);
 }
-function result(source: Civ5Map, map: Civ5Map, movedResources = 0): RefineResult {
-  const changed: number[] = []; let removedFeatures = 0, removedResources = 0, addedResources = 0;
-  map.tiles.forEach((tile, i) => {
-    const before = source.tiles[i];
-    if (JSON.stringify(before) !== JSON.stringify(tile)) changed.push(i);
+function draft(source: Civ5Map, scope?: number[]) {
+  const tiles = scope ? source.tiles.slice() : source.tiles.map(t => ({ ...t }));
+  if (scope) for (const i of scope) tiles[i] = { ...tiles[i] };
+  return { ...source, tiles };
+}
+
+export function reviewEdit(source: Civ5Map, map: Civ5Map, scope: number[], movedResources = 0, skipped = 0, effect?: string): RefineResult {
+  const changed: number[] = [];
+  let removedFeatures = 0, removedResources = 0, addedResources = 0;
+  for (const i of scope) {
+    const before = source.tiles[i], tile = map.tiles[i];
+    if (before.terrain === tile.terrain && before.elevation === tile.elevation && before.river === tile.river &&
+        before.feature === tile.feature && before.wonder === tile.wonder && before.resource === tile.resource &&
+        before.resourceAmount === tile.resourceAmount) continue;
+    changed.push(i);
     if (before.feature !== 255 && tile.feature === 255) removedFeatures++;
     if (before.resource !== 255 && tile.resource === 255) removedResources++;
     if (before.resource === 255 && tile.resource !== 255) addedResources++;
-  });
-  return { map, changed, removedFeatures, removedResources: Math.max(0, removedResources - movedResources), addedResources: Math.max(0, addedResources - movedResources), movedResources };
-}
-function relocate(map: Civ5Map, indices: number[], amount: number) {
-  const sources = rank(map, indices.filter(i => map.tiles[i].resource !== 255 && map.tiles[i].wonder === 255), amount);
-  const targets = rank(map, indices.filter(i => map.tiles[i].resource === 255 && map.tiles[i].wonder === 255 && map.tiles[i].elevation < 2 && !/ICE/.test(map.features[map.tiles[i].feature] ?? '')), 1);
-  const used = new Set<number>(); let moved = 0;
-  for (const i of sources) {
-    const source = map.tiles[i], target = targets.find(j => !used.has(j) && resourcePlacementVerdict(map, { ...map.tiles[j], resource: source.resource, resourceAmount: source.resourceAmount }).valid);
-    if (target === undefined) continue;
-    map.tiles[target].resource = source.resource; map.tiles[target].resourceAmount = source.resourceAmount;
-    source.resource = 255; source.resourceAmount = 0; used.add(target); moved++;
   }
-  return moved;
+  const modified = new Set(changed);
+  const affectedOpenings = source.startLocations.length
+    ? openingAreas(source).filter(area => area.some(i => modified.has(i))).length : 0;
+  return { map, changed, skipped, effect, affectedOpenings, removedFeatures,
+    removedResources: Math.max(0, removedResources - movedResources),
+    addedResources: Math.max(0, addedResources - movedResources), movedResources };
 }
 
-export function refineLocal(source: Civ5Map, action: LocalRefinement, indices: number[], strength: RefineStrength = 'moderate'): RefineResult {
+function occupied(map: Civ5Map) {
+  return new Set([...map.startLocations, ...(map.cities ?? [])].map(s => s.y * map.width + s.x));
+}
+
+function headwaters(map: Civ5Map) {
+  return new Set(map.tiles.some(t => t.river) ? reconstructCiv5RiverEdgeSystems(map).flatMap(s => s.sourceTileIndices) : []);
+}
+
+function relocate(map: Civ5Map, indices: number[], amount: number, graph: number[][]) {
+  const reserved = occupied(map);
+  const owner = new Int32Array(map.tiles.length).fill(-1);
+  openingAreas(map, graph).forEach((area, player) => area.forEach(i => { owner[i] = player; }));
+  const sources = rank(map, indices.filter(i => map.tiles[i].resource !== 255 && map.tiles[i].wonder === 255 && !reserved.has(i)), amount);
+  const targets = rank(map, indices.filter(i => !reserved.has(i) && map.tiles[i].resource === 255 && map.tiles[i].wonder === 255 &&
+    map.tiles[i].elevation < 2 && !/ICE|OASIS/.test(map.features[map.tiles[i].feature] ?? '')), 1);
+  // A move must stay in the same reachable opening (or outside all of them).
+  const pools = new Map<string, number[]>();
+  let moved = 0;
+  for (const i of sources) {
+    const source = map.tiles[i], key = owner[i] + '/' + source.resource;
+    if (!pools.has(key)) pools.set(key, targets.filter(j => owner[i] === owner[j] &&
+      resourcePlacementVerdict(map, { ...map.tiles[j], resource: source.resource, resourceAmount: source.resourceAmount }).valid).reverse());
+    const pool = pools.get(key)!;
+    let target = pool.pop();
+    while (target !== undefined && map.tiles[target].resource !== 255) target = pool.pop();
+    if (target === undefined) continue;
+    map.tiles[target].resource = source.resource; map.tiles[target].resourceAmount = source.resourceAmount;
+    source.resource = 255; source.resourceAmount = 0; moved++;
+  }
+  return { moved, skipped: sources.length - moved };
+}
+
+export function refineLocal(source: Civ5Map, action: LocalRefinement, indices: number[], strength: RefineStrength = 'moderate', mask?: TileProtectionMask): RefineResult {
   if (!['pass','flatten','woodland','thin','drain','oasis','redistribute'].includes(action)) throw new Error('Choose a valid local adjustment.');
-  const scope = selected(source, indices), amount = fraction(strength);
-  if (!scope.length) throw new Error('Select a region, area or tile before previewing a local change.');
-  const map = structuredClone(source), graph = adjacency(map);
-  if (action === 'redistribute') return result(source, map, relocate(map, scope, amount));
+  const requested = selected(source, indices), amount = fraction(strength);
+  if (!requested.length) throw new Error('Select a region, area or tile before previewing a local change.');
+  if (mask && (mask.width !== source.width || mask.height !== source.height)) throw new Error('The protection mask belongs to another map.');
+  const peaks = action === 'pass' ? headwaters(source) : new Set<number>();
+  const channel = action === 'pass' || action === 'flatten' ? 'ELEVATION' : action === 'redistribute' ? 'CONTENT' : 'FEATURES';
+  const scope = requested.filter(i => !peaks.has(i) && !mask?.channels[channel][i]);
+  const skipped = requested.length - scope.length;
+  const map = draft(source, scope), graph = adjacency(map);
+  if (action === 'redistribute') {
+    const moves = relocate(map, scope, amount, graph);
+    return reviewEdit(source, map, scope, moves.moved, skipped + moves.skipped);
+  }
   const forest = map.features.indexOf('FEATURE_FOREST'), oasis = map.features.indexOf('FEATURE_OASIS');
   if (action === 'woodland' && forest < 0) throw new Error('This map has no forest definition.');
   if (action === 'oasis' && oasis < 0) throw new Error('This map has no oasis definition.');
@@ -79,16 +127,16 @@ export function refineLocal(source: Civ5Map, action: LocalRefinement, indices: n
   }
   const proximity = (i: number) => graph[i].filter(j => /FOREST|JUNGLE/.test(map.features[map.tiles[j].feature] ?? '')).length;
   for (const i of rank(map, [...candidates.keys()], amount, action === 'woodland' ? proximity : () => 0)) map.tiles[i] = candidates.get(i)!;
-  return result(source, map);
+  return reviewEdit(source, map, scope, 0, skipped);
 }
 
 export function refineGlobal(source: Civ5Map, options: GlobalRefinement): RefineResult {
-  const amount = fraction(options.strength), map = structuredClone(source), graph = adjacency(map), touched = new Set<number>();
+  const amount = fraction(options.strength), map = draft(source), graph = adjacency(map), touched = new Set<number>();
   const all = map.tiles.map((_, i) => i), land = (i: number) => !isWaterTerrain(map, map.tiles[i]) && map.tiles[i].wonder === 255;
   const choose = (predicate: (i: number) => boolean, score: (i: number) => number = () => 0) => rank(map, all.filter(predicate), amount, score);
   const climates: Record<string, Record<string, string>> = {
     warmer: { SNOW: 'TUNDRA', TUNDRA: 'PLAINS', GRASS: 'PLAINS' },
-    cooler: { DESERT: 'PLAINS', PLAINS: 'TUNDRA', GRASS: 'PLAINS', TUNDRA: 'SNOW' },
+    cooler: { DESERT: 'PLAINS', PLAINS: 'TUNDRA', GRASS: 'TUNDRA', TUNDRA: 'SNOW' },
     drier: { GRASS: 'PLAINS', PLAINS: 'DESERT' }, wetter: { DESERT: 'PLAINS', PLAINS: 'GRASS' },
   };
   if (options.climate !== 'unchanged') {
@@ -104,12 +152,15 @@ export function refineGlobal(source: Civ5Map, options: GlobalRefinement): Refine
         graph[i].some(j => /ICE/.test(source.features[source.tiles[j].feature] ?? '') || /SNOW|TUNDRA/.test(source.terrains[source.tiles[j].terrain] ?? '')))) { map.tiles[i].feature = ice; touched.add(i); }
     }
   }
+  let skipped = 0;
   if (options.relief !== 'unchanged') {
+    const peaks = options.relief === 'rugged' ? new Set<number>() : headwaters(map);
     if (!['flatter', 'rugged', 'lower'].includes(options.relief)) throw new Error('Choose a valid relief adjustment.');
     const candidates = new Map<number, Civ5Tile>();
     for (const i of all) {
       const tile = map.tiles[i]; if (!land(i) || ![0,1,2].includes(tile.elevation)) continue;
       if (options.relief === 'rugged' ? tile.elevation !== 0 : options.relief === 'lower' ? tile.elevation !== 2 : tile.elevation < 1) continue;
+      if (peaks.has(i)) { skipped++; continue; }
       const next = { ...tile, elevation: options.relief === 'rugged' ? 1 : tile.elevation - 1 };
       if (!newPlacementError(map, tile, next)) candidates.set(i, next);
     }
@@ -132,7 +183,11 @@ export function refineGlobal(source: Civ5Map, options: GlobalRefinement): Refine
     if (resourcePlacementVerdict(source, before).valid && !resourcePlacementVerdict(map, tile).valid) { tile.resource = 255; tile.resourceAmount = 0; }
   }
   let moved = 0;
-  if (options.resources === 'redistribute') moved = relocate(map, all, amount);
+  if (options.resources === 'redistribute') {
+    const moves = relocate(map, all, amount, graph);
+    moved = moves.moved;
+    skipped += moves.skipped;
+  }
   else if (options.resources === 'fewer') {
     for (const i of rank(map, all.filter(i => map.tiles[i].resource !== 255 && map.tiles[i].wonder === 255), amount * .5)) { map.tiles[i].resource = 255; map.tiles[i].resourceAmount = 0; }
   } else if (options.resources === 'more') {
@@ -140,7 +195,8 @@ export function refineGlobal(source: Civ5Map, options: GlobalRefinement): Refine
     const choices = present.length ? present : map.resources.flatMap((name, i) => mapResourceCategory(name) !== 'other' ? [i] : []);
     if (!choices.length) throw new Error('This map has no supported resource definitions.');
     const target = Math.max(1, Math.ceil(Math.max(existing.length, map.tiles.length * .03) * amount * .5)); let added = 0;
-    const sites = rank(map, all.filter(i => map.tiles[i].resource === 255 && map.tiles[i].wonder === 255 && map.tiles[i].elevation < 2 && !/ICE/.test(map.features[map.tiles[i].feature] ?? '')), 1);
+    const reserved = occupied(map);
+    const sites = rank(map, all.filter(i => !reserved.has(i) && map.tiles[i].resource === 255 && map.tiles[i].wonder === 255 && map.tiles[i].elevation < 2 && !/ICE/.test(map.features[map.tiles[i].feature] ?? '')), 1);
     for (const i of sites) {
       const rotated = [...choices.slice(added % choices.length), ...choices.slice(0, added % choices.length)];
       const resource = rotated.find(resource => resourcePlacementVerdict(map, { ...map.tiles[i], resource }).valid);
@@ -149,5 +205,5 @@ export function refineGlobal(source: Civ5Map, options: GlobalRefinement): Refine
       if (++added >= target) break;
     }
   } else if (options.resources !== 'unchanged') throw new Error('Choose a valid resource adjustment.');
-  return result(source, map, moved);
+  return reviewEdit(source, map, all, moved, skipped);
 }

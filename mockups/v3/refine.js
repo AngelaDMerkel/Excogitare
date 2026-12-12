@@ -21,7 +21,7 @@
   const tools=make('div','rf-tools'),regionButton=$('select-area'),outlineButton=make('button'),clear=$('clear-area');
   regionButton.innerHTML=svg('layers')+'Region';regionButton.title='Click a geographic region; Shift adds, Alt removes';outlineButton.type='button';outlineButton.innerHTML=svg('rectangle')+'Outline';outlineButton.title='Click boundary corners; Enter finishes, Escape cancels';outlineButton.setAttribute('aria-pressed','false');clear.textContent='Clear';clear.hidden=false;
   tools.append(regionButton,outlineButton,clear);area.append(tools);editControls.push(regionButton,outlineButton,clear);
-  const regionType=selectField('Region',[['terrain','Terrain region'],['landmass','Landmass'],['woodland','Woodland'],['highlands','Highlands'],['water','Water body']],'terrain',()=>{});regionType.row.classList.add('rf-region-type');area.append(regionType.row);root.append(area);
+  const regionType=selectField('Region',[['terrain','Terrain region'],['landmass','Landmass'],['woodland','Woodland'],['highlands','Highlands'],['range','Mountain range'],['river','River system'],['water','Water body']],'terrain',()=>{});regionType.row.classList.add('rf-region-type');area.append(regionType.row);root.append(area);
   regionButton.onclick=()=>{if(preview)return;tool='region';scopeValue='selected';scope.select.value='selected';selectMode=false;outlining=false;outlinePoints=[];updateSelection();};
   outlineButton.onclick=()=>{if(preview)return;tool='outline';scopeValue='selected';scope.select.value='selected';selectMode=false;outlining=true;outlinePoints=[];updateSelection();};
   clear.onclick=()=>{selection=[];savedArea=[];outlinePoints=[];outlining=false;updateSelection();};
@@ -33,7 +33,7 @@
   }
   if(design==='generate'){
     selectionField=selectField('Select by',[['region','Geographic region'],['area','Area'],['tile','Single tile']],'region',configureSelection);
-    regionChoice=selectField('Region type',[['terrain','Terrain region'],['landmass','Landmass'],['woodland','Woodland'],['highlands','Highlands'],['water','Water body']],regionType.select.value,value=>{regionType.select.value=value;configureSelection('region');});
+    regionChoice=selectField('Region type',[['terrain','Terrain region'],['landmass','Landmass'],['woodland','Woodland'],['highlands','Highlands'],['range','Mountain range'],['river','River system'],['water','Water body']],regionType.select.value,value=>{regionType.select.value=value;configureSelection('region');});
     areaShapeField=selectField('Shape',[['rectangle','Rectangle'],['boundary','Custom boundary']],areaShapeValue,value=>{areaShapeValue=value;configureSelection('area');});areaShapeField.row.hidden=true;
     regionHint=make('p','rf-region-hint');regionHint.id='refine-region-hint';regionChoice.select.setAttribute('aria-describedby',regionHint.id);
     area.append(selectionField.row,regionChoice.row,areaShapeField.row,regionHint);legacy.append(tools,regionType.row);
@@ -111,7 +111,7 @@
     const busy=historyBusy||generationPending||restoring;
     const whole=scopeValue==='whole',globalCount=globalChanges().length;areaCount.textContent=`${whole?savedArea.length:selection.length} tile${(whole?savedArea.length:selection.length)===1?'':'s'}`;globalStatus.textContent=globalCount?`${globalCount} change${globalCount===1?'':'s'}`:'Whole map';scope.select.value=scopeValue;clear.hidden=!selection.length;
     if(selectionField){selectionField.select.value=tool==='region'?'region':tool==='tile'?'tile':'area';regionChoice.select.value=regionType.select.value;areaShapeField.select.value=areaShapeValue;(regionChoice.select.closest('.rf-field')||regionChoice.row).hidden=tool!=='region';(areaShapeField.select.closest('.rf-field')||areaShapeField.row).hidden=!['rectangle','outline'].includes(tool);selectMode=mode==='refine'&&!mobileMedia.matches&&!whole&&tool==='rectangle'&&!preview&&!busy;document.querySelector('#map-stage').classList.toggle('selecting',selectMode);}
-    if(regionHint){regionHint.hidden=whole||tool!=='region'||!!preview;regionHint.textContent={terrain:'Click a tile to select its connected terrain.',landmass:'Click land to select the whole landmass.',woodland:'Click forest or jungle to select its connected area.',highlands:'Click hills or mountains to select their connected area.',water:'Click water to select the whole water body.'}[regionType.select.value];}
+    if(regionHint){regionHint.hidden=whole||tool!=='region'||!!preview;regionHint.textContent={terrain:'Click a tile to select its connected terrain.',landmass:'Click land to select the whole landmass.',woodland:'Click forest or jungle to select its connected area.',highlands:'Click hills or mountains to select their connected area.',range:'Click a peak to select connected mountains.',river:'Click a river bank to select the connected system.',water:'Click water to select the whole water body.'}[regionType.select.value];}
     regionButton.setAttribute('aria-pressed',String(!whole&&tool==='region'));outlineButton.setAttribute('aria-pressed',String(!whole&&tool==='outline'));regionType.row.hidden=whole||tool!=='region';document.body.dataset.selectionTool=mode==='refine'&&!whole?tool:'none';
     for(const control of editControls)control.disabled=!!preview||busy;editor.inert=!!preview||busy;area.inert=!!preview||busy;issueList.inert=!!preview||busy;globalBox.inert=!!preview||busy;localBox.inert=!!preview||busy;
     for(const radio of editor.querySelectorAll('input[type=radio]'))radio.checked=radio.value===action;
@@ -124,8 +124,8 @@
   }
   function previewResult(result,title){
     const removed=result.removedFeatures+result.removedResources;
-    const detail=removed?`${removed} item${removed===1?'':'s'} removed`:result.movedResources?`${result.movedResources} deposit${result.movedResources===1?'':'s'} moved`:'';
-    startPreview(result.map,title,detail,'tweak');
+    const detail=result.effect||(removed?`${removed} item${removed===1?'':'s'} removed`:result.movedResources?`${result.movedResources} deposit${result.movedResources===1?'':'s'} moved`:result.addedResources?`${result.addedResources} added`:result.skipped?`${result.skipped} skipped`:result.affectedOpenings?`${result.affectedOpenings} starts nearby`:'');
+    startPreview(result.map,title,detail,'tweak',result);
   }
   function propose(){
     if(action==='review'){reviewBalance();return;}if(guardPreview()||restoring)return;
@@ -141,7 +141,9 @@
   function checkRefine(){if(guardPreview())return;outlinePoints=[];outlining=false;findings=window.V3ExistingRules.inspect(current.map);pickedIssues=new Set(findings.slice(0,100).map(f=>f.id));intent=findings.length?'repair':'adjust';renderChecks();checks.scrollIntoView({block:'nearest'});highlight=findings.map(f=>f.index);renderMap();};checkButton.onclick=checkRefine;
   function renderChecks(){issueList.replaceChildren();checkResult.textContent=findings.length>100?`${findings.length} findings · first 100 shown`:findings.length?`${findings.length} findings across the map`:'No supported placement issues';checkResult.classList.toggle('has-issues',!!findings.length);repairButton.hidden=true;
     const groups=[['relief','Terrain'],['feature','Features'],['resource','Resources'],['wonder','Wonders']];for(const [key,label] of groups){const group=findings.slice(0,100).filter(f=>f.id.startsWith(key));if(!group.length)continue;const details=make('details','rf-issue-group'),summary=make('summary');summary.append(make('span','',label),make('span','issue-total',String(group.length)),make('span','disclosure-mark','⌄'));details.append(summary);for(const finding of group){const row=make('div','rf-issue'),input=make('input'),button=make('button');input.type='checkbox';input.checked=pickedIssues.has(finding.id);input.setAttribute('aria-label',`Correct ${finding.title}`);input.onchange=()=>{intent='repair';if(input.checked)pickedIssues.add(finding.id);else pickedIssues.delete(finding.id);highlight=findings.filter(f=>pickedIssues.has(f.id)).map(f=>f.index);renderMap();sync();};button.type='button';button.append(make('span','',finding.detail),make('small','',`${finding.index%current.map.width}, ${Math.floor(finding.index/current.map.width)} · ${finding.action}`));button.onclick=()=>{highlight=[finding.index];renderMap();};row.append(input,button);details.append(row);}issueList.append(details);}sync();}
-  repairButton.onclick=()=>{if(guardPreview()||!pickedIssues.size)return;const ids=[...pickedIssues];startPreview(window.V3ExistingRules.repair(current.map,ids),'Terrain corrections',`${ids.filter(id=>!id.startsWith('relief-')).length} removals`,'repair');};
+  repairButton.onclick=()=>{if(guardPreview()||!pickedIssues.size)return;const ids=[...pickedIssues],map=window.V3ExistingRules.repair(current.map,ids);
+    const scope=[...new Set(findings.filter(f=>pickedIssues.has(f.id)).map(f=>f.index))];
+    startPreview(map,'Terrain corrections',`${ids.filter(id=>!id.startsWith('relief-')).length} removals`,'repair',window.V3ExistingRules.reviewEdit(current.map,map,scope));};
   const regions=window.V3ExistingRules.refineGeometry;
   function mapPoint(event){const r=canvas.getBoundingClientRect();return {x:(event.clientX-r.left-view.x)/view.zoom,y:(event.clientY-r.top-view.y)/view.zoom};}
   const hitTest=event=>regions.tileAtPoint(current.map,mapPoint(event));

@@ -44,7 +44,8 @@ test('Local operations preserve supported placement rules and natural wonders',(
 });
 test('Redistribution preserves deposit types and quantities within the selection, including impossible moves',()=>{
   const map=fixture();map.tiles[20].resource=1;map.tiles[20].resourceAmount=4;map.tiles[50].resource=3;map.tiles[50].resourceAmount=1;
-  const edit=refineLocal(map,'redistribute',[20,21],'strong');assert.equal(edit.movedResources,1);assert.equal(edit.removedResources,0);assert.deepEqual(deposits(edit.map),deposits(map));assert.deepEqual(edit.map.tiles[50],map.tiles[50]);
+  assert.deepEqual(refineLocal(map,'redistribute',[20,21],'strong').changed,[]);
+  const edit=refineLocal(map,'redistribute',[20,19],'strong');assert.equal(edit.movedResources,1);assert.equal(edit.removedResources,0);assert.deepEqual(deposits(edit.map),deposits(map));assert.deepEqual(edit.map.tiles[50],map.tiles[50]);
   map.tiles[20].terrain=0;map.tiles[20].resource=2;const impossible=refineLocal(map,'redistribute',[20,21],'strong');assert.deepEqual(impossible.changed,[]);assert.deepEqual(deposits(impossible.map),deposits(map));
 });
 test('Global climate adjusts existing biomes and reports newly incompatible feature removals',()=>{

@@ -1,3 +1,4 @@
+import { isWaterTerrain } from "./civ5-rules.ts";
 import type { Civ5Map } from "./civ5-map.ts";
 
 export type RiverEdgeBit = 1 | 2 | 4;
@@ -127,8 +128,9 @@ function canonicalRiverVertex(vertex: string, width: number, wraps: boolean) {
  * than make an absent or broken river disappear from evidence.
  */
 export function reconstructCiv5RiverEdgeSystems(
-  map: Pick<Civ5Map, "width" | "height" | "wraps" | "tiles">,
+  map: Pick<Civ5Map, "width" | "height" | "wraps" | "tiles"> & Partial<Pick<Civ5Map, "terrains">>,
 ): Civ5RiverEdgeSystem[] {
+  const water = (index: number) => map.terrains ? isWaterTerrain({ terrains: map.terrains }, map.tiles[index]) : map.tiles[index].terrain < 2;
   const edges: Civ5RiverEdge[] = [];
   const adjacency = new Map<string, number[]>();
   const directed = new Map<string, string[]>();
@@ -156,7 +158,7 @@ export function reconstructCiv5RiverEdgeSystems(
       const b = canonicalRiverVertex(definition.b, map.width, map.wraps);
       addVertexTiles(a, [owner, neighbor]);
       addVertexTiles(b, [owner, neighbor]);
-      if (!(river & definition.bit) || map.tiles[owner].terrain < 2 || map.tiles[neighbor].terrain < 2) continue;
+      if (!(river & definition.bit) || water(owner) || water(neighbor)) continue;
       const fromAToB = riverFlowsFromAToB(river, definition.bit);
       const edgeIndex = edges.length;
       edges.push({
@@ -200,12 +202,12 @@ export function reconstructCiv5RiverEdgeSystems(
     const orderedVertices = [...vertices].sort();
     const endpoints = orderedVertices.filter((vertex) => (adjacency.get(vertex)?.length ?? 0) === 1);
     const touchesTile = (vertex: string, predicate: (index: number) => boolean) => [...(vertexTiles.get(vertex) ?? [])].some(predicate);
-    const sourceVertices = endpoints.filter((vertex) => touchesTile(vertex, (index) => map.tiles[index].terrain >= 2 && map.tiles[index].elevation === 2));
-    const outletVertices = endpoints.filter((vertex) => touchesTile(vertex, (index) => map.tiles[index].terrain < 2));
+    const sourceVertices = endpoints.filter((vertex) => touchesTile(vertex, (index) => !water(index) && map.tiles[index].elevation === 2));
+    const outletVertices = endpoints.filter((vertex) => touchesTile(vertex, (index) => water(index)));
     const junctionVertices = orderedVertices.filter((vertex) => (adjacency.get(vertex)?.length ?? 0) >= 3);
     const deadEndVertices = endpoints.filter((vertex) => !sourceVertices.includes(vertex) && !outletVertices.includes(vertex));
     const waterInteriorVertices = orderedVertices.filter((vertex) => (adjacency.get(vertex)?.length ?? 0) > 1
-      && touchesTile(vertex, (index) => map.tiles[index].terrain < 2));
+      && touchesTile(vertex, (index) => water(index)));
     const componentVertices = new Set(orderedVertices);
     const outlets = new Set(outletVertices);
     const reachesOutlet = (source: string) => {
@@ -232,9 +234,9 @@ export function reconstructCiv5RiverEdgeSystems(
       deadEndVertices,
       waterInteriorVertices,
       sourceTileIndices: [...new Set(sourceVertices.flatMap((vertex) => [...(vertexTiles.get(vertex) ?? [])]
-        .filter((index) => map.tiles[index].terrain >= 2 && map.tiles[index].elevation === 2)))].sort((one, two) => one - two),
+        .filter((index) => !water(index) && map.tiles[index].elevation === 2)))].sort((one, two) => one - two),
       outletTileIndices: [...new Set(outletVertices.flatMap((vertex) => [...(vertexTiles.get(vertex) ?? [])]
-        .filter((index) => map.tiles[index].terrain < 2)))].sort((one, two) => one - two),
+        .filter((index) => water(index))))].sort((one, two) => one - two),
       directedToOutlet: sourceVertices.length > 0 && outletVertices.length > 0
         && orderedVertices.every((vertex) => outlets.has(vertex) || reachesOutlet(vertex)),
     });

@@ -84,3 +84,37 @@ test('Asymmetry trades measured land exposure for resources while retaining earl
     assert.ok(request.mode === 'STANDARD' && request.parameters.openings === 'BALANCED');
   }
 });
+
+test('Redistribution preserves each opening on all 36 review worlds and asymmetric terrain', async () => {
+  const { refineGlobal, refineLocal } = await import('../lib/v3/refine.ts');
+  const { openingAreas } = await import('../lib/v3/openings.ts');
+  const { reconstructCiv5RiverEdgeSystems } = await import('../lib/rivers.ts');
+  const cases = Array.from({ length: 12 }, (_, i) => ({ seed: 'review-drainage-' + i, p: { size: 'TINY' } as object }));
+  for (let i = 0; i < 6; i++) for (const profile of [{}, { water: 'OCEANIC', isolation: 'HIGH' }, { mountains: 'MANY', isolation: 'HIGH' }, { isolation: 'LOW', competition: 'INTENSE' }]) {
+    cases.push({ seed: 'rebuild-review-' + i, p: { size: 'SMALL', ...profile } });
+  }
+  cases.push({ seed: 'Approaches', p: { openings: 'ASYMMETRIC' } });
+  for (const { seed, p } of cases) {
+    const { map } = world('AUTO', p, seed);
+    const moved = refineGlobal(map, { resources: 'redistribute', climate: 'unchanged', vegetation: 'unchanged', relief: 'unchanged', strength: 'moderate' });
+    assert.ok(moved.movedResources > 0, seed);
+    for (const area of openingAreas(map)) {
+      const budget = (tiles: typeof map.tiles) => area.filter(i => tiles[i].resource !== 255).map(i => [tiles[i].resource, tiles[i].resourceAmount]).sort();
+      assert.deepEqual(budget(moved.map.tiles), budget(map.tiles), seed);
+    }
+    for (const s of map.startLocations) {
+      const i = s.y * map.width + s.x;
+      assert.deepEqual(moved.map.tiles[i], map.tiles[i]);
+    }
+    if (seed.startsWith('review-drainage')) {
+      const sources = reconstructCiv5RiverEdgeSystems(map).flatMap(s => s.sourceTileIndices);
+      if (seed === 'review-drainage-0') assert.ok(sources.includes(510));
+      const lower = refineLocal(map, 'pass', map.tiles.map((_, i) => i), 'strong');
+      const flatter = refineGlobal(map, { resources: 'unchanged', climate: 'unchanged', vegetation: 'unchanged', relief: 'flatter', strength: 'strong' });
+      for (const i of sources) {
+        assert.equal(lower.map.tiles[i].elevation, 2);
+        assert.equal(flatter.map.tiles[i].elevation, 2);
+      }
+    }
+  }
+});

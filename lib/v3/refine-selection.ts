@@ -1,8 +1,9 @@
+import { reconstructCiv5RiverEdgeSystems } from '../rivers.ts';
 import type { Civ5Map } from '../civ5-map.ts';
 import { isWaterTerrain } from '../civ5-rules.ts';
 
 type Geometry = Pick<Civ5Map, 'width' | 'height' | 'wraps'>;
-export type RegionKind = 'terrain' | 'landmass' | 'woodland' | 'highlands' | 'water';
+export type RegionKind = 'terrain' | 'landmass' | 'woodland' | 'highlands' | 'water' | 'range' | 'river';
 export type MapPoint = { x: number; y: number };
 
 export function neighbor(map: Geometry, index: number, edge: number): number | null {
@@ -15,9 +16,15 @@ export function neighbor(map: Geometry, index: number, edge: number): number | n
 
 export function connected(map: Civ5Map, origin: number, kind: RegionKind): number[] {
   if (!Number.isInteger(origin) || !map.tiles[origin]) return [];
+  if (kind === 'river') {
+    const systems = reconstructCiv5RiverEdgeSystems(map);
+    const river = systems.find(s => s.ownerIndices.includes(origin)) ?? systems.find(s => s.tileIndices.includes(origin));
+    return river ? [...new Set([...river.tileIndices, ...river.sourceTileIndices, ...river.outletTileIndices])] : [];
+  }
   const terrain = map.tiles[origin].terrain;
   const matches = (index: number) => {
     const tile = map.tiles[index];
+    if (kind === 'range') return tile.elevation === 2 && !isWaterTerrain(map, tile);
     if (kind === 'landmass') return !isWaterTerrain(map, tile);
     if (kind === 'water') return isWaterTerrain(map, tile);
     if (kind === 'terrain') return tile.terrain === terrain;

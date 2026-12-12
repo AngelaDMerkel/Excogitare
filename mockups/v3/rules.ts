@@ -4,7 +4,7 @@ import { featurePlacementVerdict, resourcePlacementVerdict, wonderPlacementVerdi
 
 export { parseCiv5Map as parse, isWaterTerrain };
 export { analyseMapLayers, settlementLayerValues, mapResourceCategory } from '../../lib/v3/map-layers.ts';
-export { refineLocal, refineGlobal } from '../../lib/v3/refine.ts';
+export { refineLocal, refineGlobal, reviewEdit } from '../../lib/v3/refine.ts';
 export { refineGeometry } from '../../lib/v3/refine-selection.ts';
 export function inspect(map: Civ5Map) {
   const issues: Array<{ id: string; index: number; title: string; detail: string; action: string; changes: Partial<Civ5Tile> }> = [];
@@ -18,12 +18,13 @@ export function inspect(map: Civ5Map) {
   return issues;
 }
 export function repair(map: Civ5Map, ids: string[]) {
-  const result = structuredClone(map), selected = new Set(ids);
-  for (const issue of inspect(map)) if (selected.has(issue.id)) Object.assign(result.tiles[issue.index], issue.changes);
+  const result = { ...map, tiles: map.tiles.slice() }, selected = new Set(ids);
+  for (const issue of inspect(map)) if (selected.has(issue.id)) result.tiles[issue.index] = { ...result.tiles[issue.index], ...issue.changes };
   return result;
 }
 
 export function save(map: Civ5Map, originalBytes?: ArrayBuffer) {
+  if (map.scenarioDataPresent && !originalBytes) throw new Error('Reopen the original .Civ5Map to preserve its scenario records.');
   const issues = inspect(map);
   if (issues.length) throw new Error('Correct tile-placement issues before saving this map.');
   const bytes = originalBytes ? updateCiv5Map(originalBytes, map) : serializeCiv5Map(map);
