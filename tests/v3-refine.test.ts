@@ -93,3 +93,63 @@ test('An impassable wall eliminates overland competition for distant deposits', 
   for (let i = 4; i < 64; i += 8) map.tiles[i].elevation = 2;
   assert.equal(frontierAccess(map)[27], 0);
 });
+
+test('Open a pass cuts the minimum selected peaks, respects locks and proves a connection', async () => {
+  const { protectTiles, emptyProtectionState } = await import('../lib/map-protection.ts');
+  const { adjacency, reachable } = await import('../lib/v3/spatial.ts');
+  const map = fixture();
+  for (let i = 3; i < 64; i += 8) map.tiles[i].elevation = map.tiles[i + 1].elevation = 2;
+  const ridge = geometry.connected(map, 27, 'range');
+  assert.equal(ridge.length, 16);
+  const graph = adjacency(map);
+  assert.ok(!reachable(map, graph, 9, 64).includes(54));
+  const mask = protectTiles(emptyProtectionState(), 8, 8, [27], ['ELEVATION']).tileMask;
+  assert.deepEqual(refineLocal(map, 'crossing', [27,28], 'strong', mask).changed, []);
+  const opened = refineLocal(map, 'crossing', ridge, 'moderate', mask);
+  assert.equal(opened.changed.length, 2);
+  assert.ok(opened.changed.every(i => ridge.includes(i) && i !== 27));
+  assert.ok(reachable(opened.map, graph, 9, 64).includes(54));
+  assert.ok(!reachable(map, graph, 9, 64).includes(54));
+  assert.deepEqual(refineLocal(opened.map, 'crossing', ridge).changed, []);
+  assert.deepEqual(refineLocal({ ...map, wraps: true }, 'crossing', ridge).changed, []);
+});
+
+test('Regeneration uses the existing coast and changes only the requested regional channel', () => {
+  const map = fixture();
+  map.tiles[20].terrain = 1;
+  map.tiles[19].elevation = 2;
+  map.tiles[24].resource = 1;
+  map.tiles[24].resourceAmount = 2;
+  map.tiles[31].terrain = 4;
+  map.tiles[31].feature = 4;
+  const selection = Array.from({ length: 42 }, (_, i) => i);
+  for (const action of ['biome','cover'] as const) {
+    const edit = refineLocal(map, action, selection, 'strong');
+    assert.ok(edit.changed.length);
+    assert.deepEqual(edit, refineLocal(map, action, selection, 'strong'));
+    assert.notDeepEqual(edit.changed, refineLocal(map, action, selection, 'strong', undefined, 7).changed);
+    const key = action === 'biome' ? 'terrain' : 'feature';
+    map.tiles.forEach((t, i) => {
+      const next = edit.map.tiles[i];
+      if (!selection.includes(i) || i === 20 || i === 31) assert.deepEqual(t, next);
+      assert.deepEqual(t, { ...next, [key]: t[key] });
+    });
+  }
+});
+
+test('River selection and flow repair follow edge vertices and preserve unrelated systems', async () => {
+  const { generateV3 } = await import('../lib/v3/generate.ts');
+  const { reconstructCiv5RiverEdgeSystems, riverFlowBit } = await import('../lib/rivers.ts');
+  const { map } = generateV3({ mode: 'STANDARD', parameters: { size: 'TINY' } }, 'review-drainage-0');
+  const [river] = reconstructCiv5RiverEdgeSystems(map);
+  const { owner, bit } = river.edges[0];
+  const region = geometry.connected(map, owner, 'river');
+  assert.ok(river.tileIndices.every(i => region.includes(i)));
+  const broken = structuredClone(map);
+  broken.tiles[owner].river ^= riverFlowBit(bit);
+  assert.deepEqual(refineLocal(broken, 'flow', [owner]).changed, []);
+  const edit = refineLocal(broken, 'flow', region);
+  assert.deepEqual(edit.changed, [owner]);
+  assert.deepEqual(edit.map, map);
+  assert.deepEqual(refineLocal(map, 'flow', region).changed, []);
+});

@@ -2,12 +2,12 @@
 (() => {
   const design='generate',root=$('refine-panel'),panel=document.querySelector('.panel');
   document.body.dataset.refineUi='generate';
-  let restoring=false,fieldSerial=0;
+  let restoring=false,fieldSerial=0,variation=0;
   const make=(tag,cls,text)=>{const node=document.createElement(tag);if(cls)node.className=cls;if(cls==='disclosure-mark')node.setAttribute('aria-hidden','true');if(text!==undefined)node.textContent=text;return node;};
   const paths={undo:'M9 4 3 10l6 6M3 10h10c10 0 10 11 0 11',redo:'m15 4 6 6-6 6m6-6H11C1 10 1 21 11 21',rectangle:'M3 3h18v18H3Z',brush:'m14 3 7 7-9 9-7-7Zm-9 9c-5 4-1 10-4 10 7 1 10-3 6-7',balance:'M12 3v18M4 7h16M4 7l-3 7h6Zm16 0-3 7h6ZM6 21h12',water:'M3 7c4-5 6 5 10 0s6 4 8 0M3 15c4-5 6 5 10 0s6 4 8 0',resource:'m12 3 8 5v8l-8 5-8-5V8Zm-8 5 8 5 8-5m-8 5v8'};
   const svg=key=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[key]||iconPaths[key]||iconPaths.leaf}"/></svg>`;
-  const categories=[['terrain','Terrain','mountain'],['vegetation','Vegetation','leaf'],['water','Water','water'],['resources','Resources','resource'],['starts','Starts','balance']];
-  const actions={terrain:[['pass','Lower mountains'],['flatten','Flatten hills']],vegetation:[['woodland','Add woodland'],['thin','Thin woodland']],water:[['drain','Drain marshland'],['oasis','Add oases']],resources:[['redistribute','Redistribute deposits']],starts:[['review','Review starting balance']]};
+  const categories=[['terrain','Terrain','mountain'],['regenerate','Regenerate','leaf'],['vegetation','Vegetation','leaf'],['water','Water','water'],['resources','Resources','resource'],['starts','Starts','balance']];
+  const actions={terrain:[['pass','Lower mountains'],['flatten','Flatten hills'],['crossing','Open a pass']],regenerate:[['biome','Climate'],['cover','Vegetation']],vegetation:[['woodland','Add woodland'],['thin','Thin woodland']],water:[['drain','Drain marshland'],['oasis','Add oases'],['flow','Restore river flow']],resources:[['redistribute','Redistribute deposits']],starts:[['review','Review starting balance']]};
   const allActions=Object.entries(actions).flatMap(([category,items])=>items.map(([id,label])=>({id,label,category,icon:categories.find(c=>c[0]===category)[2]})));
   let action='woodland',intent='adjust',strength='moderate',tool='region',scopeValue='selected',savedArea=[],outlinePoints=[],outlining=false,selectDown=null,undoStack=[],redoStack=[],findings=[],pickedIssues=new Set();
   const editControls=[];
@@ -116,7 +116,7 @@
     for(const control of editControls)control.disabled=!!preview||busy;editor.inert=!!preview||busy;area.inert=!!preview||busy;issueList.inert=!!preview||busy;globalBox.inert=!!preview||busy;localBox.inert=!!preview||busy;
     for(const radio of editor.querySelectorAll('input[type=radio]'))radio.checked=radio.value===action;
     for(const button of editor.querySelectorAll('[data-quick-action]'))button.setAttribute('aria-pressed',String(button.dataset.quickAction===action));
-    for(const control of strengthFields)(control.select.closest('.rf-field')||control.row).hidden=action==='review'||(design==='generate'&&tool==='tile');
+    for(const control of strengthFields)(control.select.closest('.rf-field')||control.row).hidden=['review','flow','crossing'].includes(action)||(design==='generate'&&tool==='tile');
     undo.disabled=!!preview||busy||!undoStack.length;redo.disabled=!!preview||busy||!redoStack.length;importButton.disabled=!!preview||busy;checkButton.disabled=!!preview||busy;repairButton.disabled=!!preview||busy||!pickedIssues.size;
     ready.hidden=!!preview;review.hidden=!preview;previewButton.textContent=outlining?'Finish boundary':intent==='repair'?'Preview corrections':whole?'Preview global changes':action==='review'?'Review balance':'Preview local changes';previewButton.disabled=busy||(outlining?outlinePoints.length<3:intent==='repair'?!pickedIssues.size:whole?!globalChanges().length:action!=='review'&&!selection.length);original.disabled=proposed.disabled=busy;accept.disabled=discard.disabled=busy||!preview;
     const title=allActions.find(a=>a.id===action).label;readyNote.textContent=outlining?`${outlinePoints.length} points · click corners · Enter to finish`:intent==='repair'?`${pickedIssues.size} corrections · whole map`:whole?(globalChanges().length?`${globalCount} setting${globalCount===1?'':'s'} · entire map`:'Choose a global change'):action==='review'?'Compare current opening regions':!whole&&!selection.length?(tool==='tile'?'Click a tile on the map':tool==='rectangle'?'Drag an area on the map':'Click a region on the map'):`${title} · ${whole?'whole map':`${selection.length} selected tile${selection.length===1?'':'s'}`}`;
@@ -129,7 +129,8 @@
   }
   function propose(){
     if(action==='review'){reviewBalance();return;}if(guardPreview()||restoring)return;
-    try{previewResult(window.V3ExistingRules.refineLocal(current.map,action,selection,strength),allActions.find(a=>a.id===action).label);}
+    if(action==='redistribute'&&selection.length<2){toast('Select at least two tiles to move a deposit.');return;}
+    try{previewResult(window.V3ExistingRules.refineLocal(current.map,action,selection,tool==='tile'?'strong':strength,undefined,++variation),allActions.find(a=>a.id===action).label);}
     catch(error){toast(error.message);}
   }
   function proposeGlobal(){

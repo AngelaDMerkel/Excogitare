@@ -1,14 +1,15 @@
+import { shortestPass, regionalClimate, restoreFlow } from './regional.ts';
 import type { TileProtectionMask } from '../authoring-schema.ts';
 import { deterministicPassSeed } from '../generation-pass-graph.ts';
 import { reconstructCiv5RiverEdgeSystems } from '../rivers.ts';
 import { openingAreas } from './openings.ts';
 import type { Civ5Map, Civ5Tile } from '../civ5-map.ts';
-import { featurePlacementVerdict, resourcePlacementVerdict, wonderPlacementVerdict, isWaterTerrain } from '../civ5-rules.ts';
-import { adjacency, noise } from './spatial.ts';
+import { featurePlacementVerdict, resourcePlacementVerdict, wonderPlacementVerdict, isWaterTerrain, isPassableLand } from '../civ5-rules.ts';
+import { adjacency, noise, components } from './spatial.ts';
 import { mapResourceCategory } from './map-layers.ts';
 
 export type RefineStrength = 'light' | 'moderate' | 'strong';
-export type LocalRefinement = 'pass' | 'flatten' | 'woodland' | 'thin' | 'drain' | 'oasis' | 'redistribute';
+export type LocalRefinement = 'crossing' | 'biome' | 'cover' | 'flow' | 'pass' | 'flatten' | 'woodland' | 'thin' | 'drain' | 'oasis' | 'redistribute';
 export type GlobalRefinement = {
   climate: 'unchanged' | 'cooler' | 'warmer' | 'drier' | 'wetter';
   relief: 'unchanged' | 'flatter' | 'rugged' | 'lower';
@@ -95,20 +96,27 @@ function relocate(map: Civ5Map, indices: number[], amount: number, graph: number
   return { moved, skipped: sources.length - moved };
 }
 
-export function refineLocal(source: Civ5Map, action: LocalRefinement, indices: number[], strength: RefineStrength = 'moderate', mask?: TileProtectionMask): RefineResult {
-  if (!['pass','flatten','woodland','thin','drain','oasis','redistribute'].includes(action)) throw new Error('Choose a valid local adjustment.');
+export function refineLocal(source: Civ5Map, action: LocalRefinement, indices: number[], strength: RefineStrength = 'moderate', mask?: TileProtectionMask, variation = 1): RefineResult {
+  if (!['crossing','biome','cover','flow','pass','flatten','woodland','thin','drain','oasis','redistribute'].includes(action)) throw new Error('Choose a valid local adjustment.');
   const requested = selected(source, indices), amount = fraction(strength);
   if (!requested.length) throw new Error('Select a region, area or tile before previewing a local change.');
   if (mask && (mask.width !== source.width || mask.height !== source.height)) throw new Error('The protection mask belongs to another map.');
-  const peaks = action === 'pass' ? headwaters(source) : new Set<number>();
-  const channel = action === 'pass' || action === 'flatten' ? 'ELEVATION' : action === 'redistribute' ? 'CONTENT' : 'FEATURES';
+  const peaks = action === 'pass' || action === 'crossing' ? headwaters(source) : new Set<number>();
+  const channel = action === 'pass' || action === 'flatten' || action === 'crossing' ? 'ELEVATION' :
+    action === 'flow' ? 'HYDROLOGY' : action === 'biome' ? 'CLIMATE' : action === 'redistribute' ? 'CONTENT' : 'FEATURES';
   const scope = requested.filter(i => !peaks.has(i) && !mask?.channels[channel][i]);
-  const skipped = requested.length - scope.length;
+  let skipped = requested.length - scope.length;
   const map = draft(source, scope), graph = adjacency(map);
   if (action === 'redistribute') {
     const moves = relocate(map, scope, amount, graph);
     return reviewEdit(source, map, scope, moves.moved, skipped + moves.skipped);
   }
+  if (action === 'flow') {
+    const repair = restoreFlow(map, new Set(scope));
+    return reviewEdit(source, map, scope, 0, skipped + repair.skipped, repair.corrected ? 'Flow restored' : 'Select an entire river with reversed flow and one clear outlet.');
+  }
+  const reserved = occupied(map);
+  const climate = action === 'biome' || action === 'cover' ? regionalClimate(source, graph, variation) : undefined;
   const forest = map.features.indexOf('FEATURE_FOREST'), oasis = map.features.indexOf('FEATURE_OASIS');
   if (action === 'woodland' && forest < 0) throw new Error('This map has no forest definition.');
   if (action === 'oasis' && oasis < 0) throw new Error('This map has no oasis definition.');
@@ -116,7 +124,21 @@ export function refineLocal(source: Civ5Map, action: LocalRefinement, indices: n
   for (const i of scope) {
     const original = map.tiles[i]; if (isWaterTerrain(map, original) || original.wonder !== 255) continue;
     const tile = { ...original }, feature = map.features[tile.feature] ?? '';
-    if (action === 'pass' && tile.elevation === 2) tile.elevation = 1;
+    if (action === 'crossing' && tile.elevation === 2 && !reserved.has(i)) tile.elevation = 1;
+    else if (climate) {
+      const proposed = climate(i);
+      if (action === 'biome') {
+        if (proposed.terrain === tile.terrain) continue;
+        if (proposed.terrain < 0) { skipped++; continue; }
+        tile.terrain = proposed.terrain;
+      } else {
+        if (tile.feature !== 255 && !/FOREST|JUNGLE|MARSH/.test(feature)) { skipped++; continue; }
+        if (proposed.feature === tile.feature) continue;
+        if (proposed.feature < 0) { skipped++; continue; }
+        tile.feature = proposed.feature;
+      }
+    }
+    else if (action === 'pass' && tile.elevation === 2) tile.elevation = 1;
     else if (action === 'flatten' && tile.elevation === 1) tile.elevation = 0;
     else if (action === 'woodland' && tile.feature === 255) tile.feature = forest;
     else if (action === 'oasis' && tile.feature === 255) tile.feature = oasis;
@@ -124,6 +146,15 @@ export function refineLocal(source: Civ5Map, action: LocalRefinement, indices: n
     else if (action === 'drain' && /MARSH/.test(feature)) tile.feature = 255;
     else continue;
     if (!newPlacementError(map, original, tile)) candidates.set(i, tile);
+    else skipped++;
+  }
+  if (action === 'crossing') {
+    const path = shortestPass(map, graph, new Set(candidates.keys()));
+    if (!path.length) return reviewEdit(source, map, scope, 0, skipped, 'Select a ridge separating two disconnected areas of land.');
+    const count = (world: Civ5Map) => components(graph, i => isPassableLand(world, world.tiles[i])).length;
+    for (const i of path) map.tiles[i] = candidates.get(i)!;
+    if (count(map) >= count(source)) throw new Error('The proposed pass did not connect two land routes.');
+    return reviewEdit(source, map, scope, 0, skipped, 'Route opened');
   }
   const proximity = (i: number) => graph[i].filter(j => /FOREST|JUNGLE/.test(map.features[map.tiles[j].feature] ?? '')).length;
   for (const i of rank(map, [...candidates.keys()], amount, action === 'woodland' ? proximity : () => 0)) map.tiles[i] = candidates.get(i)!;
