@@ -68,3 +68,19 @@ test('Isolation narrows the crossing. Blocking the route rejects the resulting s
   for (let i = row; i < row + map.width; i++) map.tiles[i].terrain = 2;
   assert.ok(inspectEnvironment(map, 'STRAIT').errors.length);
 });
+
+test('Asymmetry trades measured land exposure for resources while retaining early essentials', () => {
+  for (const environment of STANDARD_CHOICES.environment) {
+    const { provenance, map } = world(environment, { openings: 'ASYMMETRIC' }, 'Approaches');
+    const { starts } = provenance.assessment;
+    const poor = starts.filter(s => !s.luxury), rich = starts.filter(s => s.luxury === 2);
+    assert.ok(poor.length && poor.length === rich.length);
+    assert.ok(starts.every(s => s.earlyStrategicUnits === 4 && s.reachableLand >= 12));
+    assert.ok(Math.max(...poor.map(s => s.exposure)) + 3 <= Math.min(...rich.map(s => s.exposure)));
+    assert.ok(Math.max(...poor.map(s => s.bonus)) < Math.min(...rich.map(s => s.bonus)));
+    assert.equal(provenance.balance.normalized, false);
+    assert.match(map.description, /Exposed and rich/);
+    const request = normalizeV3Request({ mode: 'RANDOMISE' }, environment);
+    assert.ok(request.mode === 'STANDARD' && request.parameters.openings === 'BALANCED');
+  }
+});

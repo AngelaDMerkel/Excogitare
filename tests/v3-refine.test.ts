@@ -84,3 +84,11 @@ test('Refinement preserves metadata, geometry and imported map round trips',()=>
   const edited=refineLocal(parsed,'woodland',[27],'strong'),bytes=updateCiv5Map(original,edited.map),roundTrip=parseCiv5Map(bytes,map.name);
   assert.deepEqual(roundTrip.tiles,edited.map.tiles);assert.deepEqual(map,before);assert.deepEqual(serializeCiv5Map(map),original);assert.equal(edited.map.width,parsed.width);assert.equal(edited.map.height,parsed.height);assert.equal(edited.map.description,parsed.description);
 });
+
+test('An impassable wall eliminates overland competition for distant deposits', async () => {
+  const { frontierAccess } = await import('../lib/v3/openings.ts');
+  const map = fixture();
+  assert.ok(frontierAccess(map)[27] > .7);
+  for (let i = 4; i < 64; i += 8) map.tiles[i].elevation = 2;
+  assert.equal(frontierAccess(map)[27], 0);
+});

@@ -11,9 +11,9 @@ const environments = {
   AEGEAN: { premise: 'A broken mainland facing island chains', water: [43, 51, 59, 66, 73] },
   STRAIT: { premise: 'Rival shores controlling the route between two seas', water: [24, 32, 40, 48, 56] },
 };
-export type V3Plan = { environment: StandardParameters['environment']; version: 1; seed: string; premise: string; isolationMechanism: 'OPEN' | 'OCEAN' | 'PASSES' | 'DRY_INTERIOR'; recipe: GenerationRecipe; homelands: { x: number; y: number }[]; minimumOpeningLand: number; resourceFloor: number; competition: number; isolationStrength: number };
+export type V3Plan = { asymmetric: boolean; environment: StandardParameters['environment']; version: 1; seed: string; premise: string; isolationMechanism: 'OPEN' | 'OCEAN' | 'PASSES' | 'DRY_INTERIOR'; recipe: GenerationRecipe; homelands: { x: number; y: number }[]; minimumOpeningLand: number; resourceFloor: number; competition: number; isolationStrength: number };
 export function compileV3Plan(request: V3Request): V3Plan {
-  if (request.mode === 'ADVANCED') { const recipe = advancedRecipe(request); return { version: 1, environment: 'AUTO', seed: request.seed, premise: MAP_PRESETS.find(p => p.id === recipe.mapType)!.label, isolationMechanism: recipe.settings.waterPercent > 60 ? 'OCEAN' : 'OPEN', recipe, homelands: [], minimumOpeningLand: 7, resourceFloor: 1, competition: .5, isolationStrength: .5 }; }
+  if (request.mode === 'ADVANCED') { const recipe = advancedRecipe(request); return { version: 1, asymmetric: false, environment: 'AUTO', seed: request.seed, premise: MAP_PRESETS.find(p => p.id === recipe.mapType)!.label, isolationMechanism: recipe.settings.waterPercent > 60 ? 'OCEAN' : 'OPEN', recipe, homelands: [], minimumOpeningLand: 7, resourceFloor: 1, competition: .5, isolationStrength: .5 }; }
   const p = request.parameters, random = randomStream(request.seed, 'plan');
   const environment = p.environment === 'AUTO' ? undefined : environments[p.environment];
   const waterLevel = ['MINIMAL', 'LOW', 'MODERATE', 'HIGH', 'OCEANIC'].indexOf(p.water);
@@ -39,7 +39,7 @@ export function compileV3Plan(request: V3Request): V3Plan {
     const distance = (point: { x: number; y: number }) => homelands.length ? Math.min(...homelands.map(other => Math.hypot(point.x - other.x, (point.y - other.y) * HEX_ROW_HEIGHT))) : 1;
     candidates.sort((a, b) => distance(b) - distance(a)); homelands.push(candidates[0]);
   }
-  return { version: 1, environment: p.environment, seed: request.seed, premise: environment?.premise ?? (mechanism === 'OCEAN' ? 'Distant maritime homelands' : mechanism === 'PASSES' ? 'Rival valleys and mountain crossings' : mechanism === 'DRY_INTERIOR' ? 'Fertile borders around a difficult interior' : competition > .6 ? 'Shared frontier and contested expansion' : 'Connected homelands and open frontiers'), isolationMechanism: mechanism, recipe: generationRecipeFromOptions(options), homelands, minimumOpeningLand: p.challenge === 'GENTLE' ? 15 : 12, resourceFloor: p.challenge === 'GENTLE' ? 3 : p.challenge === 'HARSH' ? 1 : 2, competition, isolationStrength: isolation };
+  return { version: 1, asymmetric: p.openings === 'ASYMMETRIC', environment: p.environment, seed: request.seed, premise: environment?.premise ?? (mechanism === 'OCEAN' ? 'Distant maritime homelands' : mechanism === 'PASSES' ? 'Rival valleys and mountain crossings' : mechanism === 'DRY_INTERIOR' ? 'Fertile borders around a difficult interior' : competition > .6 ? 'Shared frontier and contested expansion' : 'Connected homelands and open frontiers'), isolationMechanism: mechanism, recipe: generationRecipeFromOptions(options), homelands, minimumOpeningLand: p.challenge === 'GENTLE' ? 15 : 12, resourceFloor: p.challenge === 'GENTLE' ? 3 : p.challenge === 'HARSH' ? 1 : 2, competition, isolationStrength: isolation };
 }
 export function homelandConstraints(plan: V3Plan): GenerationConstraintPayload | undefined {
   if (!plan.homelands.length) return undefined;

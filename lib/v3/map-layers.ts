@@ -2,7 +2,7 @@ import type { Civ5Map } from '../civ5-map.ts';
 import { isPassableLand, isWaterTerrain } from '../civ5-rules.ts';
 import { riverEdgeDefinitions } from '../rivers.ts';
 import { adjacency, reachable } from './spatial.ts';
-import { openingAreas } from './balance.ts';
+import { openingAreas, landExposure } from './openings.ts';
 
 const bonus = new Set(['WHEAT', 'CATTLE', 'SHEEP', 'DEER', 'FISH', 'STONE', 'BANANA', 'BISON']);
 const strategic = new Set(['IRON', 'HORSE', 'COAL', 'OIL', 'ALUMINUM', 'URANIUM']);
@@ -66,7 +66,7 @@ export function analyseMapLayers(map: Civ5Map) {
   counts.players = validStarts.filter(s => !s.cityState).length; counts.cities = validStarts.filter(s => s.cityState).length;
   const majorStarts = validStarts.filter(s => !s.cityState && isPassableLand(map, map.tiles[s.y * map.width + s.x]));
   const areas = openingAreas({ ...map, startLocations: majorStarts }, graph);
-  const starts = majorStarts.map((start, i) => ({ player: start.player, index: start.y * map.width + start.x, area: areas[i], score: openingTerrainValue(map, areas[i]) }));
+  const starts = majorStarts.map((start, i) => ({ player: start.player, index: start.y * map.width + start.x, area: areas[i], exposure: landExposure(map, graph, start.y * map.width + start.x), deposits: areas[i].filter(index => map.tiles[index].resource !== 255).length, score: openingTerrainValue(map, areas[i]) }));
   const balance = new Array<number | null>(n).fill(null);
   starts.forEach(start => start.area.forEach(i => { balance[i] = start.score; }));
   return { counts, water, lakes, riverTouch, freshwater, movement, starts, balance, validStarts };

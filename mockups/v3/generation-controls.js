@@ -22,6 +22,7 @@
     select('challenge', 'Challenge', 'GENTLE|Gentle;MODERATE|Moderate;DEMANDING|Demanding;HARSH|Harsh', 'MODERATE'),
     select('regionalVariety', 'Regional variety', 'UNIFORM|Uniform;SUBTLE|Subtle;VARIED|Varied;DRAMATIC|Dramatic', 'VARIED'),
     select('competition', 'Competition', 'LOW|Low;MODERATE|Moderate;HIGH|High;INTENSE|Intense', 'MODERATE'),
+    select('openings', 'Starts', 'BALANCED|Balanced;ASYMMETRIC|Asymmetric', 'BALANCED'),
     select('climate', 'Climate', 'COLD|Cold;COOL|Cool;TEMPERATE|Temperate;WARM|Warm;HOT|Hot', 'TEMPERATE'),
   ];
   const abundance = 'SCARCE|Scarce;STANDARD|Standard;ABUNDANT|Abundant';
@@ -167,7 +168,7 @@
   function snapshotSettings(request){
     if(!request||typeof request!=='object')throw new Error('This snapshot has no reusable generation settings.');
     if(request.mode==='STANDARD'){
-      const parameters=request.parameters&&{environment:'AUTO',...request.parameters};
+      const parameters=request.parameters&&{environment:'AUTO',openings:'BALANCED',...request.parameters};
       if(!parameters||Object.keys(parameters).some(key=>!standard.some(def=>def.key===key))||!standard.every(def=>def.choices.some(([value])=>String(value)===String(parameters[def.key]))))throw new Error('This snapshot uses unsupported Standard settings.');
       return {mode:'STANDARD',parameters:{...parameters}};
     }

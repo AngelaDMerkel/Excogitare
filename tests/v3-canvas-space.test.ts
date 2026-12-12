@@ -70,7 +70,7 @@ test('All native engines generate in square, wide and tall grids with retained w
     for (const geometry of ['SQUARE', 'WIDE', 'TALL'] as const) {
       const result = generateV3({ mode: 'ADVANCED', options: { engine, preset, size: 'TINY', geometry, players: 4, cityStates: 2, waterPercent: 55 } }, `canvas-${engine}-${geometry}`);
       const { map, provenance } = result, dimensions = resolveMapDimensions('TINY', geometry);
-      assert.equal(provenance.version, '3');
+      assert.equal(provenance.version, '4');
       assert.equal(provenance.plan.recipe.engine, engine);
       assert.equal(provenance.assessment.accepted, true);
       assert.deepEqual([map.width, map.height], [dimensions.width, dimensions.height]);

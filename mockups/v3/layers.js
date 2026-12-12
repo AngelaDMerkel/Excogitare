@@ -73,7 +73,7 @@
     legend.hidden=mapView==='normal'||mobileMedia.matches;legend.replaceChildren();if(legend.hidden)return;
     const descriptions={movement:['1 step','2 steps','Terrain estimate · mountains blocked'],freshwater:['No source','Water access','Rivers, oases & inferred lakes'],settlement:['Lower','Higher','Reachable terrain within 3 land steps'],balance:['Lower','Higher','Opening terrain value · current map']};
     const [low,high,note]=descriptions[mapView];legend.append(el('strong','',views[mapView]));const scale=el('div','legend-scale');scale.append(el('span','',low),el('i','legend-ramp'),el('span','',high));legend.append(scale,el('small','',note));
-    if(mapView==='balance'){const scores=el('div','start-scores');for(const start of data.starts)scores.append(el('span','',`P${start.player+1} ${start.score}`));legend.append(scores);}
+    if(mapView==='balance'){const scores=el('div','start-scores');for(const start of data.starts){const score=el('span','',`P${start.player+1} ${start.score}`);score.title=`${start.deposits} deposits · land exposure ${start.exposure}/18 (rough ground counts half)`;scores.append(score);}legend.append(scores);}
     legend.dataset.view=mapView;
   }
   function position(){
