@@ -52,7 +52,7 @@ export function generateV3(input: unknown, seed?: string, control: V3Control = {
         const players = (luxury: number) => assessment.starts.filter(s => s.luxury === luxury).map(s => 'P' + (s.player + 1)).join(', ');
         assessment.geography = [assessment.geography, 'Sheltered and scarce: ' + players(0), 'Exposed and rich: ' + players(2)].filter(Boolean).join(' · ');
       }
-      map.description = `${plan.premise}. Seed ${request.seed}. ${assessment.geography ? assessment.geography + '. ' : ''}${assessment.warnings.join(' ')} Civ V assigns starts when this ordinary map is loaded.`.trim();
+      map.description = `${plan.premise}. Seed ${request.seed}. ${assessment.geography ? assessment.geography + '. ' : ''}${assessment.warnings.join(' ')} Civ V assigns starts when this ordinary map is loaded.`.replace(/  +/g, ' ').trim();
       map.recipe = recipe;
       map.structure = markGenerationStructureStale(map.structure, 'Legacy narrative evidence is superseded by the independent V3 final-map assessment.', ['RELIEF', 'CLIMATE', 'STARTS', 'CONTENT']);
       const passSeeds = Object.fromEntries(['plan', 'homelands', 'climate', 'starts', 'frontiers', 'balance', 'name'].map(pass => [pass, deterministicPassSeed(request.seed, `V3:${pass}`, 1)]));

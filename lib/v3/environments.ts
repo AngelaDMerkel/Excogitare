@@ -27,6 +27,11 @@ export function shapeEnvironment(plan: V3Plan, seed: string) {
   const radius = span * (.336 + random() * .043);
   const cx = width * (.5 + offset), cy = height * HEX_ROW_HEIGHT * (.46 + random() * .08);
   const neck = Math.floor(along * (.42 + random() * .16));
+  const bends = Array.from({ length: along }, (_, v) =>
+    Math.floor(across * (.5 + offset) + Math.sin(v / 5 + phase) * Math.min(3, across * .07)));
+  // Keep the narrow channel continuous between adjacent rows, including
+  // odd-row offsets. Farther out, give each sea its own axis and shoreline.
+  const skew = random() < .5 ? -1 : 1;
   const scores: number[] = [], reliefValues: number[] = [], temperatures: number[] = [], moistures: number[] = [];
   const ridges = (x: number, y: number) => 1 - Math.abs(noise(x / 12, y / 8, salt + 2) * 2 - 1);
   for (let i = 0; i < n; i++) {
@@ -63,14 +68,18 @@ export function shapeEnvironment(plan: V3Plan, seed: string) {
       if (u > channel && Math.cos(v * .71 + u * .16 + phase + local) > .78) score -= .64;
     } else if (plan.environment === 'STRAIT') {
       const d = Math.abs(v - neck);
-      const centre = Math.floor(across * (.5 + offset) + Math.sin(v / 5 + phase) * Math.min(3, across * .07));
-      const half = Math.min(across * .46, Math.max(0, d - 1) * across / along);
+      const centre = bends[v];
+      const reach = d / (v < neck ? neck : along - neck);
+      const axis = centre + skew * (v < neck ? -.15 : .11) * across * Math.min(1, reach * 2);
+      const shelf = Math.sin(reach * Math.PI * .87);
+      const half = across * (.09 + shelf * (v < neck ? .22 : .29));
       const delta = Math.abs(u - centre);
       const throat = plan.isolationStrength >= .75 ? 0 : 1;
       // A protected navigation channel connects both basins. The banks
       // pinch together at a single cross-section with no bypass.
       score = delta <= throat || (delta <= 1 && d > 0) ? -8 :
-        d <= 1 ? 8 : (delta - half) / 5 + grain * 1.6;
+        d <= 1 ? 8 : (Math.abs(u - axis) - half) / Math.max(6, span * .21) +
+          grain * 1.55 + relief * .55 + Math.max(0, .26 - reach) * 5;
     }
     scores.push(score);
     reliefValues.push(clamp(relief + crest * .23));

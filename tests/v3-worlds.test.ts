@@ -118,3 +118,11 @@ test('Redistribution preserves each opening on all 36 review worlds and asymmetr
     }
   }
 });
+
+test('Where springs are available desert homelands can reach them without settling on them', async () => {
+  const { openingAreas, majorOrigins } = await import('../lib/v3/openings.ts');
+  const { map } = world('DESERT', {}, 'Springs');
+  const spring = (i: number) => map.features[map.tiles[i].feature] === 'FEATURE_OASIS';
+  assert.ok(openingAreas(map).every(area => area.some(spring)));
+  assert.ok(majorOrigins(map).every(i => !spring(i)));
+});

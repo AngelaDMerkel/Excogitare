@@ -52,7 +52,7 @@ function drawTiles(c,map,activeLayers,marked=[]) {
       else if(/ICE/.test(feature)){c.fillStyle='#eeeee0b5';c.beginPath();c.moveTo(x-5,y+2);c.lineTo(x-2,y-3);c.lineTo(x,y);c.lineTo(x+3,y-3);c.lineTo(x+5,y+2);c.fill();}
       else if(/MARSH/.test(feature)){c.strokeStyle='#7c9a877a';c.lineWidth=.7;for(const dx of[-3,0,3]){c.beginPath();c.moveTo(x+dx,y+2);c.lineTo(x+dx+1,y-2);c.stroke();}}
       else if(/FLOOD/.test(feature)){c.strokeStyle='#91aa7080';c.lineWidth=.9;for(const dy of[-2,1,4]){c.beginPath();c.moveTo(x-4,y+dy);c.quadraticCurveTo(x,y+dy-2,x+4,y+dy);c.stroke();}}
-      else if(/OASIS/.test(feature)){c.fillStyle='#78a796';c.beginPath();c.ellipse(x,y,3,1.7,0,0,Math.PI*2);c.fill();}
+      else if(/OASIS/.test(feature)){c.fillStyle='#91aa70';c.beginPath();c.ellipse(x,y,6.4,4.4,-.28,0,Math.PI*2);c.fill();c.fillStyle='#44888e';c.beginPath();c.ellipse(x,y,4.6,2.8,-.28,0,Math.PI*2);c.fill();}
     }
     if((!settings||settings.rivers)&&(tile.river&7)){c.strokeStyle='#567f85';c.lineWidth=.85;c.lineCap='round';c.beginPath();for(const[a,b,bit]of[[1,2,1],[2,3,2],[3,4,4]])if(tile.river&bit){c.moveTo(x+points[a][0],y+points[a][1]);c.lineTo(x+points[b][0],y+points[b][1]);}c.stroke();}
     if(activeLayers.resources&&tile.resource!==255){c.fillStyle='#846850';c.beginPath();c.arc(x,y,1.6,0,Math.PI*2);c.fill();}

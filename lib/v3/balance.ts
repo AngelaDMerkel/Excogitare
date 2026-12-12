@@ -21,9 +21,17 @@ export function placeV3Starts(source: Civ5Map, request: V3Request, plan: V3Plan)
   const shortlistLength = Math.max(30, Math.round(map.tiles.length / 45));
   const bestInRegions = targets.map(point => { const anchor = point.y * map.width + point.x; const nearby = [...passable].sort((a, b) => distance(map, a, anchor) - distance(map, b, anchor) || a - b).slice(0, shortlistLength); return Math.max(0, ...nearby.map(quality)); });
   const sharedQuality = Math.min(...bestInRegions);
+  const springs = map.tiles.flatMap((t, i) => map.features[t.feature] === 'FEATURE_OASIS' ? [i] : []);
+  // A scarce spring is a reason to settle a valley. Find viable nearby land
+  // without flattening the surrounding slopes or settling on the spring.
+  const springAccess = new Set(springs.flatMap(i => reachable(map, graph, i, 3)));
   for (let player = 0; player < options.players; player++) {
     const anchor = targets[player].y * map.width + targets[player].x;
-    const candidates = passable.filter(i => selected.every(other => distance(map, i, other) >= 7));
+    let candidates = passable.filter(i => selected.every(other => distance(map, i, other) >= 7));
+    if (plan.environment === 'DESERT') {
+      const valleys = candidates.filter(i => springAccess.has(i) && reachable(map, graph, i, 3).length >= plan.minimumOpeningLand);
+      if (valleys.length) candidates = valleys;
+    }
     candidates.sort((a, b) => distance(map, a, anchor) - distance(map, b, anchor) || a - b);
     // Offshore islets near an anchor may all be too small. Search outward
     // for the first viable region before scoring its neighbouring sites.
@@ -70,8 +78,27 @@ export function balanceV3Content(source: Civ5Map, request: V3Request, plan: V3Pl
     for (const deposit of deposits) { map.tiles[deposit.original].resource = 255; map.tiles[deposit.original].resourceAmount = 0; }
     const shared = frontierAccess(map, graph);
     const desired = .35 + plan.competition * .65, tie = randomStream(request.seed, 'frontiers');
-    const sites = map.tiles.flatMap((tile, i) => !protectedTiles.has(i) && !origins.has(i) && available(i) && isPassableLand(map, tile) && tile.wonder === 255 && tile.resource === 255 ? [{ i, cost: Math.abs(shared[i] - desired) + tie() * .03 }] : []).sort((a, b) => a.cost - b.cost || a.i - b.i);
-    for (const deposit of deposits) { const spot = sites.find(({ i }) => map.tiles[i].resource === 255 && resourcePlacementVerdict(map, { ...map.tiles[i], resource: deposit.resource }).valid); if (!spot) throw new Error('The resource frontier could not retain every deposit.'); map.tiles[spot.i].resource = deposit.resource; map.tiles[spot.i].resourceAmount = deposit.amount; frontierPlacements += Number(spot.i !== deposit.original); }
+    // Prefer the requested degree of competition without tracing an exact
+    // isoline through the map. Fill separated sites before adjacent ones.
+    const sites = map.tiles.flatMap((tile, i) => !protectedTiles.has(i) && !origins.has(i) &&
+      available(i) && isPassableLand(map, tile) && tile.wonder === 255 && tile.resource === 255
+      ? [{ i, cost: Math.abs(shared[i] - desired) + tie() * .38 }] : [])
+      .sort((a, b) => a.cost - b.cost || a.i - b.i);
+    const isolated: number[] = [], reserve: number[] = [];
+    const used = new Set<number>();
+    for (const { i } of sites) {
+      if (graph[i].some(j => used.has(j) || map.tiles[j].resource !== 255)) reserve.push(i);
+      else { isolated.push(i); used.add(i); }
+    }
+    const destinations = [...isolated, ...reserve];
+    for (const deposit of deposits) {
+      const spot = destinations.findIndex(i => resourcePlacementVerdict(map, { ...map.tiles[i], resource: deposit.resource }).valid);
+      if (spot < 0) throw new Error('The resource frontier could not retain every deposit.');
+      const [i] = destinations.splice(spot, 1);
+      map.tiles[i].resource = deposit.resource;
+      map.tiles[i].resourceAmount = deposit.amount;
+      frontierPlacements += Number(i !== deposit.original);
+    }
   }
   const beforeNormalization = map.tiles.map(tile => [tile.resource, tile.resourceAmount]);
   const targets: Record<string, number> = normalize ? { bonus: plan.resourceFloor, luxury: 1, earlyStrategic: 2 } : {};
