@@ -106,6 +106,15 @@ type Size = { width: number; height: number };
 type Layers = { political: boolean; strategy: boolean; grid: boolean; features: boolean; resources: boolean; elevation: boolean; starts: boolean; cityStates: boolean };
 type HoveredTile = { tile: Civ5Tile; col: number; row: number } | null;
 type ImportedMapSource = { fileName: string; buffer: ArrayBuffer; salvaged?: boolean };
+// Source bytes belong to a specific session snapshot, never the project JSON.
+type SessionSnapshot = { originalFile?: ImportedMapSource | null };
+
+function encodeEditedMap(map: Civ5Map, source: ImportedMapSource | null) {
+  if (source && !source.salvaged) return updateCiv5Map(source.buffer, map);
+  if (map.scenarioDataPresent) throw new Error("Reopen the original .Civ5Map to preserve its scenario records.");
+  return serializeCiv5Map(map);
+}
+
 type WorkspaceMode = "VIEW" | "CREATE" | "SCENARIO" | "REPAIR" | "LAB" | "SCRIPT";
 type Brush = { terrain: number | null; elevation: number | null; feature: number | null; resource: number | null };
 type TileSelection = { minX: number; minY: number; maxX: number; maxY: number };
@@ -1036,7 +1045,7 @@ export function Civ5MapViewer() {
   const [generationArchetypeIntensity, setGenerationArchetypeIntensity] = useState<ArchetypeIntensity>("STRONG");
   const [generationEffort, setGenerationEffort] = useState<GenerationEffort>("STANDARD");
   const [matchIntent, setMatchIntent] = useState<MatchIntent>(() => generationRecipeFromOptions(DEFAULT_GENERATION_OPTIONS).matchIntent);
-  const [generationHistory, setGenerationHistory] = useState<GenerationHistoryEntry[]>([]);
+  const [generationHistory, setGenerationHistory] = useState<(GenerationHistoryEntry & SessionSnapshot)[]>([]);
   const [activeGenerationId, setActiveGenerationId] = useState<number | null>(null);
   const [generationRunning, setGenerationRunning] = useState(false);
   const [generationStage, setGenerationStage] = useState("");
@@ -1065,7 +1074,7 @@ export function Civ5MapViewer() {
   const [batchCandidates, setBatchCandidates] = useState<BatchCandidate[]>([]);
   const [batchProgress, setBatchProgress] = useState(0);
   const [batchRunning, setBatchRunning] = useState(false);
-  const [checkpoints, setCheckpoints] = useState<MapCheckpoint[]>([]);
+  const [checkpoints, setCheckpoints] = useState<(MapCheckpoint & SessionSnapshot)[]>([]);
   const [checkpointName, setCheckpointName] = useState("");
   const [comparisonCheckpointId, setComparisonCheckpointId] = useState<number | null>(null);
   const [comparisonView, setComparisonView] = useState<"CURRENT" | "CHECKPOINT" | "DIFFERENCE">("CURRENT");
@@ -1259,7 +1268,21 @@ export function Civ5MapViewer() {
     return () => window.cancelAnimationFrame(warningFrame);
   }, [labSession, labStorageReady]);
 
+  // Invalidate jobs synchronously on every revision, even when Undo returns
+  // to the same object. A queued event from a terminated worker is ignored.
+  const invalidatePendingEdits = useCallback(() => {
+    setArchetypePreviewMap(null);
+    if (!generationWorkerRef.current) return;
+    generationWorkerRef.current.terminate();
+    generationWorkerRef.current = null;
+    generationRejectRef.current?.(new DOMException("Map changed", "AbortError"));
+    generationRejectRef.current = null;
+    setGenerationRunning(false);
+    setGenerationStage("");
+  }, []);
+
   const replaceMap = useCallback((next: Civ5Map, source: ImportedMapSource | null = null) => {
+    invalidatePendingEdits();
     mapRef.current = next;
     setMap(next);
     setPastMaps([]);
@@ -1271,7 +1294,7 @@ export function Civ5MapViewer() {
     setFocusedStart(null);
     setActiveGenerationId(null);
     setProjectDirty(true);
-  }, []);
+  }, [invalidatePendingEdits]);
 
   const generateMapAsync = useCallback((options: MapGenerationOptions, recipe?: GenerationRecipe) => new Promise<Civ5Map>((resolve, reject) => {
     generationWorkerRef.current?.terminate();
@@ -1283,7 +1306,7 @@ export function Civ5MapViewer() {
     setGenerationRunning(true);
     setGenerationStage(generationEngineStage(options.engine));
     worker.onmessage = (event: MessageEvent<GenerationWorkerMessage>) => {
-      if (event.data.id !== id) return;
+      if (generationWorkerRef.current !== worker || event.data.id !== id) return;
       if (event.data.type === "PROGRESS") {
         setGenerationStage(event.data.stage);
         return;
@@ -1297,6 +1320,7 @@ export function Civ5MapViewer() {
       else reject(new Error(event.data.message));
     };
     worker.onerror = () => {
+      if (generationWorkerRef.current !== worker) return;
       worker.terminate();
       generationWorkerRef.current = null;
       generationRejectRef.current = null;
@@ -1317,7 +1341,7 @@ export function Civ5MapViewer() {
     setGenerationRunning(true);
     setGenerationStage(`Preparing ${stage.toLowerCase()} pass`);
     worker.onmessage = (event: MessageEvent<GenerationWorkerMessage>) => {
-      if (event.data.id !== id) return;
+      if (generationWorkerRef.current !== worker || event.data.id !== id) return;
       if (event.data.type === "PROGRESS") { setGenerationStage(event.data.stage); return; }
       worker.terminate();
       generationWorkerRef.current = null;
@@ -1328,6 +1352,7 @@ export function Civ5MapViewer() {
       else reject(new Error(event.data.message));
     };
     worker.onerror = () => {
+      if (generationWorkerRef.current !== worker) return;
       worker.terminate();
       generationWorkerRef.current = null;
       generationRejectRef.current = null;
@@ -1360,12 +1385,13 @@ export function Civ5MapViewer() {
     const installed = authoredGeographyChanged && resolved.structure === current.structure
       ? { ...resolved, structure: markGenerationStructureStale(current.structure, "Map edits changed authored geography.", generationPassChangesBetweenMaps(current, resolved)) }
       : resolved;
+    invalidatePendingEdits();
     mapRef.current = installed;
     setPastMaps((past) => [...past.slice(-49), current]);
     setFutureMaps([]);
     setMap(installed);
     setProjectDirty(true);
-  }, []);
+  }, [invalidatePendingEdits]);
 
   const beginRepair = useCallback((target: Civ5Map, diagnostics: string[] = []) => {
     const baseline = cloneMap(target);
@@ -1447,7 +1473,8 @@ export function Civ5MapViewer() {
   const undo = () => {
     const previous = pastMaps.at(-1);
     if (!previous) return;
-    setFutureMaps((future) => [mapRef.current, ...future].slice(0, 50));
+    setFutureMaps((future) => [map, ...future].slice(0, 50));
+    invalidatePendingEdits();
     mapRef.current = previous;
     setMap(previous);
     setPastMaps((past) => past.slice(0, -1));
@@ -1458,7 +1485,8 @@ export function Civ5MapViewer() {
   const redo = () => {
     const next = futureMaps[0];
     if (!next) return;
-    setPastMaps((past) => [...past.slice(-49), mapRef.current]);
+    setPastMaps((past) => [...past.slice(-49), map]);
+    invalidatePendingEdits();
     mapRef.current = next;
     setMap(next);
     setFutureMaps((future) => future.slice(1));
@@ -1640,7 +1668,7 @@ export function Civ5MapViewer() {
   const validationIssues = useMemo(() => {
     const modelIssues = validateCiv5Map(map);
     try {
-      const encoded = sourceFile && !sourceFile.salvaged ? updateCiv5Map(sourceFile.buffer, map) : serializeCiv5Map(map);
+      const encoded = encodeEditedMap(map, sourceFile);
       const structural = inspectCiv5MapStructure(encoded).map((issue) => ({ severity: issue.severity, category: "STRUCTURE" as const, message: `Encoded file: ${issue.message}` }));
       const reparsed = parseCiv5Map(encoded, `${map.name}.Civ5Map`);
       const roundTripErrors = validateCiv5Map(reparsed)
@@ -2083,7 +2111,7 @@ export function Civ5MapViewer() {
 
   const performCiv5MapExport = (targetMap = map, repaired = false) => {
     try {
-      const exported = sourceFile && !sourceFile.salvaged ? updateCiv5Map(sourceFile.buffer, targetMap) : serializeCiv5Map(targetMap);
+      const exported = encodeEditedMap(targetMap, sourceFile);
       const structuralError = inspectCiv5MapStructure(exported).find((issue) => issue.severity === "ERROR");
       if (structuralError) throw new Error(`Export blocked: ${structuralError.message}`);
       const reparsed = parseCiv5Map(exported, `${targetMap.name}.Civ5Map`);
@@ -2492,12 +2520,12 @@ export function Civ5MapViewer() {
     }
   };
 
-  const openGeneration = (entry: GenerationHistoryEntry) => {
+  const openGeneration = (entry: GenerationHistoryEntry & SessionSnapshot) => {
     setCreateOperationError("");
     try {
       const restored = restoreGeneration(entry);
       setShowLegend(false);
-      replaceMap(restored);
+      replaceMap(restored, entry.originalFile);
       setProjectScenario(null);
       setActiveGenerationId(entry.id);
       if (restored.recipe) {
@@ -2577,11 +2605,15 @@ export function Civ5MapViewer() {
         setMessage(`${generationArchetype === "EXISTING" ? "Existing surface retained" : `${generationArchetype.toLowerCase().replaceAll("_", " ")} candidate ready`} · review the Difference preview before applying`);
         return;
       }
-      replaceMap(accepted);
+      if (stage === "WORLD") replaceMap(accepted);
+      else commitMap(accepted);
       if (accepted.generation) setGenerationOptions(normalizeGenerationOptions(accepted.generation, allowGameBreakingGeometry));
       const id = ++generationIdRef.current;
       const operation = `SELECTIVE_${stage}` as const;
-      setGenerationHistory((history) => addGenerationToHistory(history, accepted, id, { parentId: activeGenerationId ?? undefined, operation }));
+      setGenerationHistory((history) => {
+        const [latest, ...older] = addGenerationToHistory(history, accepted, id, { parentId: activeGenerationId ?? undefined, operation });
+        return [{ ...latest, originalFile: stage === "WORLD" ? null : sourceFile }, ...older];
+      });
       setActiveGenerationId(id);
       setComparisonCheckpointId(null);
       setComparisonView("CURRENT");
@@ -2605,10 +2637,13 @@ export function Civ5MapViewer() {
   const confirmArchetypePreview = () => {
     if (!archetypePreviewMap) return;
     const accepted = archetypePreviewMap;
-    replaceMap(accepted);
+    commitMap(accepted);
     if (accepted.generation) setGenerationOptions(normalizeGenerationOptions(accepted.generation, allowGameBreakingGeometry));
     const id = ++generationIdRef.current;
-    setGenerationHistory((history) => addGenerationToHistory(history, accepted, id, { parentId: activeGenerationId ?? undefined, operation: "SELECTIVE_CLIMATE" }));
+    setGenerationHistory((history) => {
+      const [latest, ...older] = addGenerationToHistory(history, accepted, id, { parentId: activeGenerationId ?? undefined, operation: "SELECTIVE_CLIMATE" });
+      return [{ ...latest, originalFile: sourceFile }, ...older];
+    });
     setActiveGenerationId(id);
     setComparisonCheckpointId(null);
     setComparisonView("CURRENT");
@@ -2662,17 +2697,18 @@ export function Civ5MapViewer() {
   const saveCheckpoint = () => {
     const id = ++checkpointIdRef.current;
     const checkpoint = createMapCheckpoint(map, checkpointName, id);
-    setCheckpoints((current) => [checkpoint, ...current].slice(0, 30));
+    setCheckpoints((current) => [{ ...checkpoint, originalFile: sourceFile }, ...current].slice(0, 30));
     setProjectDirty(true);
     setCheckpointName("");
     setMessage(`${checkpoint.name} · checkpoint saved`);
   };
 
-  const restoreCheckpoint = (checkpoint: MapCheckpoint) => {
+  const restoreCheckpoint = (checkpoint: MapCheckpoint & SessionSnapshot) => {
     setCreateOperationError("");
     try {
       const restored = restoreMapCheckpoint(checkpoint);
-      replaceMap(restored);
+      if (checkpoint.originalFile === sourceFile && map.width === restored.width && map.height === restored.height) commitMap(restored);
+      else replaceMap(restored, checkpoint.originalFile);
       if (restored.generation) setGenerationOptions(normalizeGenerationOptions(restored.generation, allowGameBreakingGeometry));
       setComparisonCheckpointId(null);
       setComparisonView("CURRENT");
@@ -2694,7 +2730,7 @@ export function Civ5MapViewer() {
     if (!selection) return;
     const variation = ++regenerationIdRef.current;
     const structured = applyStructureOperation(map, selection, structureOperation, structureStrength, generationOptions, variation);
-    replaceMap(structured);
+    commitMap(structured);
     setMessage(`${structureOperation.toLowerCase().replaceAll("_", " ")} applied to selected world region · undo available`);
   };
 
@@ -2813,11 +2849,13 @@ export function Civ5MapViewer() {
         setMessage(`${luaFileName} · safely regenerated from embedded settings`);
         return;
       }
+      const original = mapRef.current;
       const result = await runLuaMapScript(luaSource, luaFileName, generationOptions, {
         dependencies: luaDependencies,
         customOptions: luaCustomOptions.map((option) => option.selectedValue),
         postProcessSource: luaPostProcess,
       });
+      if (original !== mapRef.current) throw new Error("Map changed during script execution. Run again to replace it.");
       replaceMap(result.map);
       setProjectScenario(null);
       setLuaCustomOptions(result.metadata.options);
