@@ -5,32 +5,58 @@ import { advancedRecipe, choose, randomStream, type V3Request, type StandardPara
 import { deterministicPassSeed } from '../generation-pass-graph.ts';
 import { noise } from './spatial.ts';
 import { HEX_ROW_HEIGHT } from '../generation-space.ts';
-const environments = {
-  DESERT: { premise: 'Desert ranges with scattered springs', water: [0, 0, 0, 0, 0] },
-  CALDERA: { premise: 'Survivors on the rim of a flooded crater', water: [63, 69, 76, 80, 84] },
-  AEGEAN: { premise: 'A broken mainland facing island chains', water: [43, 51, 59, 66, 73] },
-  STRAIT: { premise: 'Rival shores controlling the route between two seas', water: [24, 32, 40, 48, 56] },
-};
-export type V3Plan = { asymmetric: boolean; environment: StandardParameters['environment']; version: 1; seed: string; premise: string; isolationMechanism: 'OPEN' | 'OCEAN' | 'PASSES' | 'DRY_INTERIOR'; recipe: GenerationRecipe; homelands: { x: number; y: number }[]; minimumOpeningLand: number; resourceFloor: number; competition: number; isolationStrength: number };
-export function compileV3Plan(request: V3Request): V3Plan {
-  if (request.mode === 'ADVANCED') { const recipe = advancedRecipe(request); return { version: 1, asymmetric: false, environment: 'AUTO', seed: request.seed, premise: MAP_PRESETS.find(p => p.id === recipe.mapType)!.label, isolationMechanism: recipe.settings.waterPercent > 60 ? 'OCEAN' : 'OPEN', recipe, homelands: [], minimumOpeningLand: 7, resourceFloor: 1, competition: .5, isolationStrength: .5 }; }
+export type V3Plan = { asymmetric: boolean; version: 1; seed: string; premise: string; isolationMechanism: 'OPEN' | 'OCEAN' | 'PASSES' | 'DRY_INTERIOR'; recipe: GenerationRecipe; homelands: { x: number; y: number }[]; minimumOpeningLand: number; resourceFloor: number; competition: number; isolationStrength: number };
+// A continuous affinity keeps neighbouring settings related, with a
+// repeatable weighted choice among every compatible native model.
+function selectFoundation(p: StandardParameters, seed: string, water: number, peaks: number, competition: number, exclude: Set<MapPresetId>) {
+  const random = randomStream(seed, 'foundation');
+  const affinity = (preset: MapPresetId) => {
+    switch (preset) {
+      case 'LONELY_OCEANS': return 0; // This model drops all minor starts.
+      case 'THREE_REALMS': return p.players === 3 ? 1 : 0;
+      case 'UNEQUAL_REALMS': return p.openings === 'ASYMMETRIC' ? 4 : 0;
+      case 'ICEHOUSE_EARTH': return p.climate === 'COLD' ? 5 : 0;
+      case 'MONSOON_CONTINENTS': return ['HOT','WARM'].includes(p.climate) ? 3 : .5;
+      case 'ASTRAL_PANGAEA': case 'MYTHIC_REGIONS': case 'WILD_REGIONS':
+      case 'RIFTWORLD': case 'LABYRINTH': return p.regionalVariety === 'DRAMATIC' ? 4 : .65;
+      case 'SHATTERED_BASINS': case 'SHATTERED_ARCHIPELAGO': case 'PENINSULA_REALM':
+        return p.isolation === 'HIGH' || p.isolation === 'EXTREME' ? 2.5 : 1;
+      default: return 1;
+    }
+  };
+  const weighted = MAP_PRESETS.filter(preset => !exclude.has(preset.id)).map(preset => {
+    const mismatch = Math.abs(preset.water - water);
+    const fit = mismatch > 28 ? 0 : Math.exp(-mismatch / 13 - Math.abs(preset.mountains - peaks) / 16);
+    const strategic = preset.engine === 'POLIS' ? .3 + competition * 2.7 : 1;
+    return { preset, weight: affinity(preset.id) * fit * strategic };
+  }).filter(item => item.weight > 0);
+  let target = random() * weighted.reduce((sum, item) => sum + item.weight, 0);
+  return (weighted.find(item => (target -= item.weight) <= 0) ?? weighted[0]).preset;
+}
+
+export function compileV3Plan(request: V3Request, exclude = new Set<MapPresetId>()): V3Plan {
+  if (request.mode === 'ADVANCED') { const recipe = advancedRecipe(request); return { version: 1, asymmetric: false, seed: request.seed, premise: MAP_PRESETS.find(p => p.id === recipe.mapType)!.label, isolationMechanism: recipe.settings.waterPercent > 60 ? 'OCEAN' : 'OPEN', recipe, homelands: [], minimumOpeningLand: 7, resourceFloor: 1, competition: .5, isolationStrength: .5 }; }
   const p = request.parameters, random = randomStream(request.seed, 'plan');
-  const environment = p.environment === 'AUTO' ? undefined : environments[p.environment];
   const waterLevel = ['MINIMAL', 'LOW', 'MODERATE', 'HIGH', 'OCEANIC'].indexOf(p.water);
-  const water = (environment?.water ?? [10, 28, 48, 68, 82])[waterLevel];
+  // Relative controls span a band. Native topology and the seed decide the
+  // exact coastline budget, independently of climate and content choices.
+  const sea = randomStream(request.seed, 'sea-level');
+  const water = [7, 27, 48, 68, 82][waterLevel] + Math.round((sea() - .5) * (waterLevel === 4 ? 6 : 10));
   const mountains = { NONE: 0, FEW: 6, MODERATE: 15, MANY: 27, EXTREME: 38 }[p.mountains];
   const isolation = ['OPEN', 'LOW', 'MODERATE', 'HIGH', 'EXTREME'].indexOf(p.isolation) / 4;
   const competition = ['LOW', 'MODERATE', 'HIGH', 'INTENSE'].indexOf(p.competition) / 3;
   const mechanism = isolation < .4 ? 'OPEN' : water >= 60 ? 'OCEAN' : mountains >= 20 ? 'PASSES' : 'DRY_INTERIOR';
-  const pool: MapPresetId[] = mechanism === 'OCEAN' ? ['RIFT_REALMS', 'EARTHSEA'] : water >= 65 ? ['ARCHIPELAGO', 'ISLAND_ARC_EARTH'] : mechanism === 'PASSES' ? ['COLLIDING_PLATES', 'TECTONIC_CONTINENTS'] : mechanism === 'DRY_INTERIOR' ? ['SUPERCONTINENT_INTERIOR', 'CONTINENTS'] : competition > .6 ? ['CONTESTED_HEARTLAND', 'OPPOSING_FRONTS'] : water < 35 ? ['INLAND_SEAS', 'GREAT_WATERSHEDS'] : ['CONTINENTS', 'DYNAMIC_EARTH', 'LIVING_WORLD'];
-  const presetId = choose(pool, random);
-  const preset = MAP_PRESETS.find(item => item.id === presetId)!;
+  const preset = selectFoundation(p, request.seed, water, mountains, competition, exclude);
   const abundance = p.challenge === 'GENTLE' ? 'ABUNDANT' : p.challenge === 'HARSH' ? 'SCARCE' : 'STANDARD';
   const options: MapGenerationOptions = { ...DEFAULT_GENERATION_OPTIONS, engine: preset.engine, preset: preset.id, seed: request.seed, size: p.size, geometry: p.geometry, players: p.players, cityStates: p.players, style: 'REALISTIC', wrapType: 'NONE', waterPercent: water, mountainPercent: mountains, climate: ['COLD', 'COOL'].includes(p.climate) ? 'COOL' : ['WARM', 'HOT'].includes(p.climate) ? 'HOT' : 'TEMPERATE', rainfall: mechanism === 'DRY_INTERIOR' && isolation > .6 ? 'ARID' : choose(['NORMAL', 'WET'] as const, random), climateRealism: true, regionClimateLogic: 'ORDERED', regionContrast: p.regionalVariety === 'DRAMATIC' ? 'EXTREME' : p.regionalVariety === 'UNIFORM' ? 'BLENDED' : 'VARIED', granularity: p.regionalVariety === 'DRAMATIC' ? 'VERY_HIGH' : p.regionalVariety === 'UNIFORM' ? 'LOW' : 'FAIR', bonusAbundance: abundance, strategicAbundance: abundance, luxuryAbundance: abundance, balance: 'STANDARD', startQuality: 'STANDARD', strategicBalance: false, polisExpansionPressure: competition > .6 ? 'IMMEDIATE' : competition < .2 ? 'RELAXED' : 'STANDARD', polisContestedResourcePercent: Math.round(15 + competition * 65), polisChokepointDensity: Math.round(isolation * 80), polisSymmetry: 'EQUIVALENT', wonderCount: Math.max(2, Math.round(p.players / 2)), dominantTerrains: [] };
-  if (p.environment === 'DESERT') {
-    options.rainfall = 'ARID';
-    options.wonderCount = 0;
+  if (p.regionalVariety === 'DRAMATIC') {
+    options.regionClimateLogic = 'INFLUENCED';
+    options.fantasticality = 'UNBOUND';
+    options.plateActivity = 'VIOLENT';
   }
+  if (p.openings === 'ASYMMETRIC') options.polisSymmetry = 'ASYMMETRIC';
+  if (p.climate === 'HOT' && water <= 28) options.rainfall = 'ARID';
+  if (preset.riverDensity) options.riverDensity = preset.riverDensity;
   const { width, height } = resolveMapDimensions(options.size, options.geometry), homelands: V3Plan['homelands'] = [];
   // Farthest-point sampling supplies varied starting regions, not a fixed ring.
   const spread = 1 - competition * .23 + (isolation - .5) * .16;
@@ -39,7 +65,7 @@ export function compileV3Plan(request: V3Request): V3Plan {
     const distance = (point: { x: number; y: number }) => homelands.length ? Math.min(...homelands.map(other => Math.hypot(point.x - other.x, (point.y - other.y) * HEX_ROW_HEIGHT))) : 1;
     candidates.sort((a, b) => distance(b) - distance(a)); homelands.push(candidates[0]);
   }
-  return { version: 1, asymmetric: p.openings === 'ASYMMETRIC', environment: p.environment, seed: request.seed, premise: environment?.premise ?? (mechanism === 'OCEAN' ? 'Distant maritime homelands' : mechanism === 'PASSES' ? 'Rival valleys and mountain crossings' : mechanism === 'DRY_INTERIOR' ? 'Fertile borders around a difficult interior' : competition > .6 ? 'Shared frontier and contested expansion' : 'Connected homelands and open frontiers'), isolationMechanism: mechanism, recipe: generationRecipeFromOptions(options), homelands, minimumOpeningLand: p.challenge === 'GENTLE' ? 15 : 12, resourceFloor: p.challenge === 'GENTLE' ? 3 : p.challenge === 'HARSH' ? 1 : 2, competition, isolationStrength: isolation };
+  return { version: 1, asymmetric: p.openings === 'ASYMMETRIC', seed: request.seed, premise: preset.label, isolationMechanism: mechanism, recipe: generationRecipeFromOptions(options), homelands, minimumOpeningLand: p.challenge === 'GENTLE' ? 15 : 12, resourceFloor: p.challenge === 'GENTLE' ? 3 : p.challenge === 'HARSH' ? 1 : 2, competition, isolationStrength: isolation };
 }
 export function homelandConstraints(plan: V3Plan): GenerationConstraintPayload | undefined {
   if (!plan.homelands.length) return undefined;

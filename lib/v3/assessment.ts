@@ -1,6 +1,5 @@
-import { frontierAccess, landExposure } from './openings.ts';
+import { frontierAccess, landExposure, routeControl } from './openings.ts';
 import { openingTerrainValue } from './map-layers.ts';
-import { inspectEnvironment } from './environments.ts';
 import { V3_DIMENSION_WARNING } from './dimensions.ts';
 import { assessCoastlines, type CoastlineAssessment } from '../coastline-quality.ts';
 import type { Civ5Map } from '../civ5-map.ts';
@@ -9,9 +8,9 @@ import { validateCiv5Map } from '../map-analysis.ts';
 import { resolveMapDimensions, isGameBreakingGeometry, isGameBreakingMapSize } from '../map-generator.ts';
 import { generationOptionsFromRecipe } from '../generation-recipe.ts';
 import { openingAreas, resourceGroup, type BalanceChanges } from './balance.ts';
-import { adjacency, reachable, distance } from './spatial.ts';
+import { adjacency, reachable, distance, components } from './spatial.ts';
 import type { V3Plan } from './plan.ts';
-export type V3Assessment = { geography?: string; coastlines: CoastlineAssessment; accepted: boolean; errors: string[]; warnings: string[]; waterPercent: number; mountainPercent: number; movementCost: number; coldLandPercent: number; terrainVariety: number; resourceTiles: number; sharedResourceAccess: number; scoreSpread: number; starts: { player: number; exposure: number; reachableLand: number; expansionLand: number; bonus: number; luxury: number; earlyStrategic: number; earlyStrategicUnits: number; openingValue: number }[] };
+export type V3Assessment = { regions: { landmasses: number; enclosedSeas: number; landGates: number; seaGates: number; oasisGroups: number }; geography?: string; coastlines: CoastlineAssessment; accepted: boolean; errors: string[]; warnings: string[]; waterPercent: number; mountainPercent: number; movementCost: number; coldLandPercent: number; terrainVariety: number; resourceTiles: number; sharedResourceAccess: number; scoreSpread: number; starts: { player: number; exposure: number; reachableLand: number; expansionLand: number; bonus: number; luxury: number; earlyStrategic: number; earlyStrategicUnits: number; openingValue: number }[] };
 export function assessV3Map(map: Civ5Map, plan: V3Plan, balance: BalanceChanges): V3Assessment {
   const errors: string[] = [], warnings: string[] = [], options = generationOptionsFromRecipe(plan.recipe), dimensions = resolveMapDimensions(options.size, options.geometry);
   if (map.width !== dimensions.width || map.height !== dimensions.height || map.tiles.length !== map.width * map.height) errors.push('The generated dimensions do not match the request.');
@@ -23,8 +22,6 @@ export function assessV3Map(map: Civ5Map, plan: V3Plan, balance: BalanceChanges)
   let placementErrors = 0;
   for (const tile of map.tiles) if (!featurePlacementVerdict(map, tile).valid || !resourcePlacementVerdict(map, tile).valid || !wonderPlacementVerdict(map, tile).valid || (isWaterTerrain(map, tile) && tile.elevation !== 0)) placementErrors++;
   if (placementErrors) errors.push(`${placementErrors} illegal terrain/content placements remain.`);
-  const geography = plan.environment === 'AUTO' ? undefined : inspectEnvironment(map, plan.environment);
-  if (geography) errors.push(...geography.errors);
   const coastlines = assessCoastlines(map);
   errors.push(...coastlines.errors);
   const graph = adjacency(map), areas = openingAreas(map, graph);
@@ -57,5 +54,13 @@ export function assessV3Map(map: Civ5Map, plan: V3Plan, balance: BalanceChanges)
   const openingTiles = new Set(areas.flat()), access = frontierAccess(map, graph);
   const frontiers = map.tiles.flatMap((tile, i) => !openingTiles.has(i) && isPassableLand(map, tile) && ['luxury', 'lateStrategic'].includes(resourceGroup(map.resources[tile.resource] ?? '')) ? [i] : []);
   const sharedResourceAccess = frontiers.reduce((sum, i) => sum + access[i], 0) / Math.max(1, frontiers.length);
-  return { geography: geography?.detail, coastlines, sharedResourceAccess, accepted: !errors.length, errors: [...new Set(errors)], warnings, waterPercent, mountainPercent, movementCost: passable.reduce((sum, t) => sum + 1 + Number(t.elevation === 1 || /FOREST|JUNGLE|MARSH/.test(map.features[t.feature] ?? '')), 0) / Math.max(1, passable.length), coldLandPercent: land.filter(t => /SNOW|TUNDRA/.test(map.terrains[t.terrain])).length / Math.max(1, land.length) * 100, terrainVariety: new Set(land.map(t => t.terrain)).size, resourceTiles: map.tiles.filter(t => t.resource !== 255).length, scoreSpread, starts };
+  const routes = routeControl(map, graph);
+  const regions = {
+    landmasses: components(graph, i => !isWaterTerrain(map, map.tiles[i])).filter(group => group.length >= 5).length,
+    enclosedSeas: components(graph, i => isWaterTerrain(map, map.tiles[i])).filter(group => group.length > 10 && group.every(i => graph[i].length === 6)).length,
+    landGates: routes.land.size,
+    seaGates: routes.sea.size,
+    oasisGroups: components(graph, i => map.features[map.tiles[i].feature] === 'FEATURE_OASIS').length,
+  };
+  return { regions, coastlines, sharedResourceAccess, accepted: !errors.length, errors: [...new Set(errors)], warnings, waterPercent, mountainPercent, movementCost: passable.reduce((sum, t) => sum + 1 + Number(t.elevation === 1 || /FOREST|JUNGLE|MARSH/.test(map.features[t.feature] ?? '')), 0) / Math.max(1, passable.length), coldLandPercent: land.filter(t => /SNOW|TUNDRA/.test(map.terrains[t.terrain])).length / Math.max(1, land.length) * 100, terrainVariety: new Set(land.map(t => t.terrain)).size, resourceTiles: map.tiles.filter(t => t.resource !== 255).length, scoreSpread, starts };
 }

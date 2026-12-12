@@ -1,4 +1,6 @@
-import { frontierAccess, landExposure, majorOrigins, openingAreas } from './openings.ts';
+import { deterministicPassSeed } from '../generation-pass-graph.ts';
+import { regionalPotential } from './environments.ts';
+import { frontierAccess, landExposure, majorOrigins, openingAreas, routeControl } from './openings.ts';
 export { openingAreas } from './openings.ts';
 import type { Civ5Map, Civ5StartLocation } from '../civ5-map.ts';
 import { isPassableLand, resourcePlacementVerdict, isWaterTerrain } from '../civ5-rules.ts';
@@ -25,17 +27,19 @@ export function placeV3Starts(source: Civ5Map, request: V3Request, plan: V3Plan)
   // A scarce spring is a reason to settle a valley. Find viable nearby land
   // without flattening the surrounding slopes or settling on the spring.
   const springAccess = new Set(springs.flatMap(i => reachable(map, graph, i, 3)));
+  const arid = springs.length && map.tiles.filter(t => map.terrains[t.terrain] === 'TERRAIN_DESERT').length > map.tiles.length / 2;
   for (let player = 0; player < options.players; player++) {
     const anchor = targets[player].y * map.width + targets[player].x;
     let candidates = passable.filter(i => selected.every(other => distance(map, i, other) >= 7));
-    if (plan.environment === 'DESERT') {
+    if (arid) {
       const valleys = candidates.filter(i => springAccess.has(i) && reachable(map, graph, i, 3).length >= plan.minimumOpeningLand);
       if (valleys.length) candidates = valleys;
     }
     candidates.sort((a, b) => distance(map, a, anchor) - distance(map, b, anchor) || a - b);
     // Offshore islets near an anchor may all be too small. Search outward
     // for the first viable region before scoring its neighbouring sites.
-    const first = plan.environment === 'AUTO' ? 0 : candidates.findIndex(i => reachable(map, graph, i, 3).length >= plan.minimumOpeningLand);
+    const first = candidates.findIndex(i => reachable(map, graph, i, 3).length >= plan.minimumOpeningLand);
+    if (first < 0) throw new Error('Too little reachable land. Try fewer players or a larger map.');
     const shortlist = candidates.slice(first, first + shortlistLength);
     const sheltered = player % 2 === 0;
     const exposure = new Map(shortlist.map(i => [i, plan.asymmetric ? landExposure(map, graph, i) : 0]));
@@ -62,10 +66,9 @@ export function placeV3Starts(source: Civ5Map, request: V3Request, plan: V3Plan)
 export type BalanceChanges = { changedTiles: number; normalizedTiles: number; frontierPlacements: number; normalized: boolean; targets: Record<string, number>; perStart?: Record<string, number>[] };
 export function balanceV3Content(source: Civ5Map, request: V3Request, plan: V3Plan): { map: Civ5Map; changes: BalanceChanges } {
   const options = generationOptionsFromRecipe(plan.recipe), map = regenerateMapContent(source, options, 1);
-  if (plan.environment === 'DESERT') {
-    for (const tile of map.tiles) if (map.features[tile.feature] === 'FEATURE_OASIS') {
-      tile.resource = 255; tile.resourceAmount = 0; tile.improvement = undefined;
-    }
+  for (const [i, tile] of map.tiles.entries()) if (map.features[source.tiles[i].feature] === 'FEATURE_OASIS') {
+    tile.feature = source.tiles[i].feature;
+    tile.resource = 255; tile.resourceAmount = 0; tile.improvement = undefined; tile.wonder = 255;
   }
   const available = (i: number) => map.features[map.tiles[i].feature] !== 'FEATURE_OASIS';
   const graph = adjacency(map);
@@ -77,12 +80,16 @@ export function balanceV3Content(source: Civ5Map, request: V3Request, plan: V3Pl
     const deposits = map.tiles.flatMap((tile, i) => !protectedTiles.has(i) && isPassableLand(map, tile) && ['luxury', 'lateStrategic'].includes(resourceGroup(map.resources[tile.resource] ?? '')) ? [{ resource: tile.resource, amount: tile.resourceAmount, original: i }] : []);
     for (const deposit of deposits) { map.tiles[deposit.original].resource = 255; map.tiles[deposit.original].resourceAmount = 0; }
     const shared = frontierAccess(map, graph);
+    const contrast = { UNIFORM: 0, SUBTLE: .45, VARIED: 1, DRAMATIC: 2.1 }[request.parameters.regionalVariety];
+    const potential = regionalPotential(map, deterministicPassSeed(request.seed, 'V3:districts', 1), contrast);
+    const { approaches } = routeControl(map, graph);
     const desired = .35 + plan.competition * .65, tie = randomStream(request.seed, 'frontiers');
     // Prefer the requested degree of competition without tracing an exact
     // isoline through the map. Fill separated sites before adjacent ones.
     const sites = map.tiles.flatMap((tile, i) => !protectedTiles.has(i) && !origins.has(i) &&
       available(i) && isPassableLand(map, tile) && tile.wonder === 255 && tile.resource === 255
-      ? [{ i, cost: Math.abs(shared[i] - desired) + tie() * .38 }] : [])
+      ? [{ i, cost: Math.abs(shared[i] - desired) + tie() * .38 -
+          potential[i] - (approaches.has(i) ? plan.competition * .32 : 0) }] : [])
       .sort((a, b) => a.cost - b.cost || a.i - b.i);
     const isolated: number[] = [], reserve: number[] = [];
     const used = new Set<number>();

@@ -14,7 +14,6 @@
     select('players', 'Players', '2;3;4;6;8', '4'),
     select('size', 'Size', sizes, 'STANDARD'),
     select('geometry', 'Geometry', geometry, 'STANDARD'),
-    select('environment', 'Landscape', 'AUTO|Automatic;DESERT|Desert valleys;CALDERA|Flooded crater;AEGEAN|Aegean coast;STRAIT|Strait', 'AUTO'),
     select('mobility', 'Mobility', 'VERY_SLOW|Very slow;SLOW|Slow;MODERATE|Moderate;FAST|Fast;VERY_FAST|Very fast', 'MODERATE'),
     select('isolation', 'Isolation', 'OPEN|Open;LOW|Low;MODERATE|Moderate;HIGH|High;EXTREME|Extreme', 'MODERATE'),
     select('water', 'Water', 'MINIMAL|Minimal;LOW|Low;MODERATE|Moderate;HIGH|High;OCEANIC|Vast oceans', 'MODERATE'),
@@ -168,7 +167,7 @@
   function snapshotSettings(request){
     if(!request||typeof request!=='object')throw new Error('This snapshot has no reusable generation settings.');
     if(request.mode==='STANDARD'){
-      const parameters=request.parameters&&{environment:'AUTO',openings:'BALANCED',...request.parameters};
+      const parameters=request.parameters&&{openings:'BALANCED',...request.parameters};
       if(!parameters||Object.keys(parameters).some(key=>!standard.some(def=>def.key===key))||!standard.every(def=>def.choices.some(([value])=>String(value)===String(parameters[def.key]))))throw new Error('This snapshot uses unsupported Standard settings.');
       return {mode:'STANDARD',parameters:{...parameters}};
     }

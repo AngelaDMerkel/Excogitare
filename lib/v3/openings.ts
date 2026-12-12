@@ -1,5 +1,5 @@
 import type { Civ5Map } from '../civ5-map.ts';
-import { isPassableLand } from '../civ5-rules.ts';
+import { isPassableLand, isWaterTerrain } from '../civ5-rules.ts';
 import { adjacency, distance, reachable } from './spatial.ts';
 
 export function majorOrigins(map: Civ5Map) {
@@ -55,4 +55,49 @@ export function frontierAccess(map: Civ5Map, graph = adjacency(map)) {
     }
   }
   return first.map((a, i) => Number.isFinite(second[i]) ? 2 * a / Math.max(1, a + second[i]) : 0);
+}
+
+/** A bottleneck must separate two substantial areas when closed. Count
+ * articulation points on land and navigable water independently. Iterative
+ * DFS avoids overflowing the call stack on long, narrow maps. */
+export function bottlenecks(graph: number[][], traversable: (i: number) => boolean, minimum = 8) {
+  const n = graph.length, visited = new Int32Array(n), low = new Int32Array(n);
+  const parent = new Int32Array(n).fill(-1), size = new Int32Array(n), next = new Uint8Array(n);
+  const gates = new Set<number>();
+  let time = 0;
+  for (let root = 0; root < n; root++) {
+    if (visited[root] || !traversable(root)) continue;
+    const stack = [root], cuts: number[] = [];
+    visited[root] = low[root] = ++time;
+    size[root] = 1;
+    while (stack.length) {
+      const i = stack[stack.length - 1];
+      if (next[i] < graph[i].length) {
+        const j = graph[i][next[i]++];
+        if (parent[i] === j || !traversable(j)) continue;
+        if (visited[j]) low[i] = Math.min(low[i], visited[j]);
+        else {
+          visited[j] = low[j] = ++time;
+          parent[j] = i; size[j] = 1;
+          stack.push(j);
+        }
+      } else {
+        stack.pop();
+        const p = parent[i];
+        if (p < 0) continue;
+        size[p] += size[i]; low[p] = Math.min(low[p], low[i]);
+        if (low[i] >= visited[p] && size[i] >= minimum) cuts.push(i);
+      }
+    }
+    for (const i of cuts) if (size[root] - size[i] - 1 >= minimum) gates.add(parent[i]);
+  }
+  return gates;
+}
+
+export function routeControl(map: Civ5Map, graph = adjacency(map)) {
+  const land = bottlenecks(graph, i => isPassableLand(map, map.tiles[i]));
+  const sea = bottlenecks(graph, i => isWaterTerrain(map, map.tiles[i]) && !/ICE/.test(map.features[map.tiles[i].feature] ?? ''));
+  const approaches = new Set<number>();
+  for (const i of [...land, ...sea]) for (const j of graph[i]) if (isPassableLand(map, map.tiles[j])) approaches.add(j);
+  return { land, sea, approaches };
 }

@@ -543,11 +543,6 @@ const WONDERS = [
   "FEATURE_SOLOMONS_MINES",
 ];
 
-/** Independent dictionaries in the order expected by the content and river passes. */
-export function generatedMapDefinitions() {
-  return { terrains: [...TERRAINS], features: [...FEATURES], wonders: [...WONDERS], resources: [...RESOURCES] };
-}
-
 function seedHash(seed: string) {
   let hash = 2166136261;
   for (let index = 0; index < seed.length; index += 1) {

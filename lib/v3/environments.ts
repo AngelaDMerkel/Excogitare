@@ -1,193 +1,122 @@
 import type { Civ5Map } from '../civ5-map.ts';
-import { isPassableLand, isWaterTerrain } from '../civ5-rules.ts';
-import { deterministicPassSeed } from '../generation-pass-graph.ts';
-import { generatedMapDefinitions, generateRiverNetwork, resolveMapDimensions } from '../map-generator.ts';
-import { HEX_ROW_HEIGHT } from '../generation-space.ts';
-import { adjacency, clamp, components, distance, noise } from './spatial.ts';
-import { randomStream, STANDARD_CHOICES, type StandardParameters } from './request.ts';
+import { isWaterTerrain } from '../civ5-rules.ts';
+import { reconstructCiv5RiverEdgeSystems, setRiverEdge } from '../rivers.ts';
+import { clamp, distance, noise } from './spatial.ts';
+import { randomStream } from './request.ts';
 import type { V3Plan } from './plan.ts';
-import type { ClimateEvidence } from './surface.ts';
 
-type Environment = StandardParameters['environment'];
+type Graph = number[][];
 
-// Geography is measured in hex widths. A wide canvas gives a crater more
-// offshore space and an archipelago more chains, without stretching either.
-export function shapeEnvironment(plan: V3Plan, seed: string) {
-  const { size, geometry, waterPercent } = plan.recipe.settings;
-  const { width, height } = resolveMapDimensions(size, geometry);
-  const map: Civ5Map = { name: plan.premise, description: '', source: 'generated', version: 12,
-    width, height, players: plan.homelands.length, wraps: false, worldSize: size,
-    ...generatedMapDefinitions(), startLocations: [], tiles: [] };
-  const n = width * height, random = randomStream(seed, 'landforms');
-  const salt = deterministicPassSeed(seed, 'V3:landforms', 1);
-  const wide = width >= height, across = wide ? width : height, along = wide ? height : width;
-  const span = Math.min(width, height * HEX_ROW_HEIGHT);
-  if (plan.environment === 'CALDERA' && span < 15) throw new Error('A crater needs more room across its rim. Choose a larger or less narrow map.');
-  const mirror = random() < .5, phase = random() * Math.PI * 2, offset = random() * .12 - random() * .12;
-  const radius = span * (.336 + random() * .043);
-  const cx = width * (.5 + offset), cy = height * HEX_ROW_HEIGHT * (.46 + random() * .08);
-  const neck = Math.floor(along * (.42 + random() * .16));
-  const bends = Array.from({ length: along }, (_, v) =>
-    Math.floor(across * (.5 + offset) + Math.sin(v / 5 + phase) * Math.min(3, across * .07)));
-  // Keep the narrow channel continuous between adjacent rows, including
-  // odd-row offsets. Farther out, give each sea its own axis and shoreline.
-  const skew = random() < .5 ? -1 : 1;
-  const scores: number[] = [], reliefValues: number[] = [], temperatures: number[] = [], moistures: number[] = [];
-  const ridges = (x: number, y: number) => 1 - Math.abs(noise(x / 12, y / 8, salt + 2) * 2 - 1);
-  for (let i = 0; i < n; i++) {
-    const row = Math.floor(i / width), col = i % width;
-    const x = col + .5 + (row % 2) * .5, y = (row + .5) * HEX_ROW_HEIGHT;
-    const u = mirror ? across - 1 - (wide ? col : row) : (wide ? col : row);
-    const v = wide ? row : col;
-    const regional = noise(x / 11, y / 11, salt) - .5, local = noise(x / 3, y / 3, salt + 1) - .5;
-    const relief = ridges(x + regional * 5, y + local * 2) * .7 + local * .23 + regional * .3;
-    const grain = local * .6 + regional;
-    let score = 1, crest = 0;
-    if (plan.environment === 'CALDERA') {
-      const angle = Math.atan2(y - cy, x - cx);
-      const ring = radius * (1 + .074 * Math.sin(3 * angle + phase) + .047 * Math.cos(7 * angle - phase));
-      const delta = Math.hypot(x - cx, y - cy) - ring;
-      // Reserve a continuous watershed. Outside it, eroded ejecta break
-      // into headlands and islands. The central sea must remain open.
-      const band = Math.max(1.15, radius * .09);
-      crest = Math.max(0, 1 - Math.abs(delta) / (band * 2));
-      score = Math.abs(delta) < band ? 4 : delta < -radius * .52 ? -4 :
-        grain + .52 - Math.abs(delta) / (band * 3.2);
-      if (delta > band * 2) score = Math.max(score, relief * .9 + grain * .55 - .94);
-    } else if (plan.environment === 'AEGEAN') {
-      // Submerged ridges run obliquely along the mainland. A shelf break
-      // keeps the peninsulas and offshore arc distinct at low sea levels.
-      const shore = across * (.26 + offset * .55) + span * .13 * Math.sin(v / 5 + phase);
-      const arc = Math.sin((u + v * .34 + regional * 8) / 2.45 + phase);
-      const mainland = (shore - u) / 5 + grain * 1.5;
-      const islands = arc * .25 + relief * .8 + grain * .85 - .58 - plan.isolationStrength * .12;
-      score = u < across * .4 ? Math.max(mainland, islands - .27) : islands;
-      const channel = across * .4 + Math.sin(v / 5 + phase) * 1.8 + regional * 3;
-      if (Math.abs(u - channel) <= 1.25) score = -5;
-      // Cross faults break the arc into several navigable groups.
-      if (u > channel && Math.cos(v * .71 + u * .16 + phase + local) > .78) score -= .64;
-    } else if (plan.environment === 'STRAIT') {
-      const d = Math.abs(v - neck);
-      const centre = bends[v];
-      const reach = d / (v < neck ? neck : along - neck);
-      const axis = centre + skew * (v < neck ? -.15 : .11) * across * Math.min(1, reach * 2);
-      const shelf = Math.sin(reach * Math.PI * .87);
-      const half = across * (.09 + shelf * (v < neck ? .22 : .29));
-      const delta = Math.abs(u - centre);
-      const throat = plan.isolationStrength >= .75 ? 0 : 1;
-      // A protected navigation channel connects both basins. The banks
-      // pinch together at a single cross-section with no bypass.
-      score = delta <= throat || (delta <= 1 && d > 0) ? -8 :
-        d <= 1 ? 8 : (Math.abs(u - axis) - half) / Math.max(6, span * .21) +
-          grain * 1.55 + relief * .55 + Math.max(0, .26 - reach) * 5;
+/** Keep the engine's regional intent through the climate, access and content passes.
+ * A route or upland is an influence on the existing land, never a new land mask. */
+export function regionalFields(map: Civ5Map) {
+  const n = map.tiles.length;
+  const warmth = new Float32Array(n), wetness = new Float32Array(n), value = new Float32Array(n);
+  const ridge = new Float32Array(n), paths = new Uint8Array(n);
+  for (const object of map.structure?.objects ?? []) {
+    const effect = object.attributes?.effect;
+    if (!effect) continue;
+    for (const i of object.tileIndices) {
+      switch (effect) {
+        case 'HOT': warmth[i] = .25; break;
+        case 'COLD': warmth[i] = -.32; break;
+        case 'DRY': wetness[i] = -.28; break;
+        case 'WET': case 'RIVER_PATH': wetness[i] = .28; break;
+        case 'BARREN': value[i] = -1; wetness[i] = -.22; break;
+        case 'VALUE': value[i] = 1; break;
+        case 'RIDGE': case 'RIDGE_PATH': case 'VOLCANIC': ridge[i] = .35; break;
+        case 'LOWLAND': ridge[i] = -.3; break;
+        case 'LAND_PATH': case 'WATER_PATH': paths[i] = 1; break;
+      }
     }
-    scores.push(score);
-    reliefValues.push(clamp(relief + crest * .23));
-    temperatures.push(clamp(.83 - .46 * Math.abs(2 * y / (height * HEX_ROW_HEIGHT) - 1) + regional * .24 - relief * .1));
-    moistures.push(clamp(.6 + regional * .57 + local * .27 - relief * .14));
   }
-  const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => scores[b] - scores[a] || a - b);
-  const land = new Set(order.slice(0, Math.round(n * (1 - waterPercent / 100))));
-  map.tiles = scores.map((_, i) => ({
-    terrain: land.has(i) ? 3 : 0, elevation: land.has(i) && reliefValues[i] > .47 ? 1 : 0,
-    continent: land.has(i) ? 1 : 0, feature: 255, resource: 255, resourceAmount: 0, river: 0, wonder: 255,
-  }));
-  return { map, fields: { temperatures, moistures, reliefValues } };
+  return { warmth, wetness, value, ridge, paths };
 }
 
-function desertSprings(map: Civ5Map, climate: ClimateEvidence, p: StandardParameters, seed: string) {
-  const graph = adjacency(map), random = randomStream(seed, 'springs');
-  const oasis = map.features.indexOf('FEATURE_OASIS'), desert = map.terrains.indexOf('TERRAIN_DESERT');
-  const wetness = STANDARD_CHOICES.water.indexOf(p.water);
-  const budget = Math.max(2, Math.round(map.tiles.length / [530, 390, 275, 200, 138][wetness]));
-  const candidates: { i: number; score: number }[] = [];
-  const phaseSeed = deterministicPassSeed(seed, 'V3:dunes', 1);
-  const wind = random() < .5 ? -1 : 1;
-  for (const [i, tile] of map.tiles.entries()) {
-    // Dune fields supply friction on a treeless surface.
-    if (!tile.elevation && noise(i % map.width / 4, Math.floor(i / map.width) / 4, phaseSeed) <
-        [.47, .32, .16, .08, 0][STANDARD_CHOICES.mobility.indexOf(p.mobility)]) tile.elevation = 1;
-    tile.terrain = desert;
-    tile.feature = 255;
-    climate.moisture[i] *= .16;
+/** Multi-source distance over the actual hex graph, including wrapped shores. */
+export function distanceField(graph: Graph, origins: number[]) {
+  const steps = new Int32Array(graph.length).fill(graph.length);
+  const queue = [...origins];
+  for (const i of queue) steps[i] = 0;
+  for (const i of queue) for (const j of graph[i]) if (steps[j] > steps[i] + 1) {
+    steps[j] = steps[i] + 1;
+    queue.push(j);
   }
+  return steps;
+}
+
+// Wind carries moisture inland. The shadow is local to each ridge and fades
+// with distance. Warm land far from the sea loses more to evaporation.
+export function waterCycle(map: Civ5Map, graph: Graph, plan: V3Plan, temperature: number[], moisture: number[], variety: number) {
+  const wind = randomStream(plan.seed, 'wind')() < .5 ? -1 : 1;
+  const shore = distanceField(graph, map.tiles.flatMap((t, i) => isWaterTerrain(map, t) ? [i] : []));
+  const dryness = clamp((48 - plan.recipe.settings.waterPercent) / 38);
+  const shadow = new Float32Array(graph.length);
+  for (let y = 0; y < map.height; y++) {
+    let rainLoss = 0;
+    for (let k = 0; k < map.width; k++) {
+      const i = y * map.width + (wind > 0 ? k : map.width - k - 1);
+      const tile = map.tiles[i];
+      if (shore[i] === 0) { rainLoss = 0; continue; }
+      shadow[i] = rainLoss;
+      const continental = clamp((shore[i] - 1) / 9);
+      const heat = clamp((temperature[i] - .37) * 1.9);
+      const evaporation = heat * (.29 * dryness + .12 * continental);
+      const uplift = tile.elevation > 0 && rainLoss < .1 ? .06 : 0;
+      moisture[i] = clamp(moisture[i] + (1 - continental) * .075 + uplift -
+        evaporation - rainLoss * variety - continental * plan.isolationStrength * .16);
+      rainLoss = tile.elevation === 2 ? .29 : rainLoss * .74 + tile.elevation * .025;
+    }
+  }
+  return { shadow, shore };
+}
+
+/** Retain complete river systems where there is runoff. Reject a broken
+ * system as a unit, so a dry reach cannot strand a downstream fragment. */
+export function resolveDrainage(map: Civ5Map, graph: Graph, plan: V3Plan, moisture: number[], cycle: ReturnType<typeof waterCycle>) {
+  const random = randomStream(plan.seed, 'runoff');
+  const banks = new Set<number>();
+  const rivers = reconstructCiv5RiverEdgeSystems(map);
+  for (const tile of map.tiles) tile.river = 0;
+  for (const river of rivers) {
+    const runoff = river.tileIndices.reduce((sum, i) => sum + moisture[i], 0) / river.tileIndices.length;
+    if (!river.directedToOutlet || !river.acyclic || river.deadEndVertices.length || river.waterInteriorVertices.length ||
+        river.edgeCount < 3 || runoff < .06 + random() * .13) continue;
+    for (const i of river.tileIndices) banks.add(i);
+    for (const edge of river.edges) {
+      const tile = map.tiles[edge.owner];
+      tile.river = setRiverEdge(tile.river, edge.bit, edge.from === edge.a);
+    }
+  }
+  const oasis = map.features.indexOf('FEATURE_OASIS');
+  if (oasis < 0) return;
+  const candidates: { i: number; score: number }[] = [];
+  const desert = map.terrains.indexOf('TERRAIN_DESERT');
   for (const [i, tile] of map.tiles.entries()) {
-    const slopes = graph[i].filter(j => map.tiles[j].elevation > 0);
-    if (tile.elevation === 2 || slopes.length < 2) continue;
-    const shelter = slopes.filter(j => Math.sign(j % map.width - i % map.width) === wind && map.tiles[j].elevation === 2).length;
-    const valley = slopes.length >= 3 && slopes.length < 6;
-    if (shelter || valley) candidates.push({ i, score: random() + shelter * .24 + Number(valley) * .36 - tile.elevation * .24 });
+    if (tile.terrain !== desert || tile.elevation || tile.feature !== 255 || cycle.shore[i] < 3 || banks.has(i)) continue;
+    const slopes = graph[i].filter(j => map.tiles[j].elevation > 0).length;
+    if (slopes < 2 || graph[i].some(j => banks.has(j))) continue;
+    candidates.push({ i, score: cycle.shadow[i] + slopes * .08 + random() * .48 });
   }
   const springs: number[] = [];
+  const count = Math.round(map.tiles.filter(t => t.terrain === desert).length / (170 + plan.isolationStrength * 180));
   for (const { i } of candidates.sort((a, b) => b.score - a.score)) {
-    if (springs.length >= budget) break;
+    if (springs.length >= count) break;
     if (springs.some(j => distance(map, i, j) < 7)) continue;
-    const neighbor = graph[i].find(j => map.tiles[j].elevation === 0 && graph[j].some(k => map.tiles[k].elevation > 0));
-    const group = neighbor !== undefined && random() < .33 ? [i, neighbor] : [i];
-    for (const j of group) {
-      map.tiles[j].elevation = 0;
-      map.tiles[j].feature = oasis;
-      climate.moisture[j] = .82;
-    }
+    const partner = graph[i].find(j => map.tiles[j].terrain === desert && !map.tiles[j].elevation &&
+      map.tiles[j].feature === 255 && cycle.shore[j] >= 3 && !banks.has(j));
+    const group = partner !== undefined && random() < .3 ? [i, partner] : [i];
+    for (const j of group) map.tiles[j].feature = oasis;
     springs.push(i);
   }
 }
 
-export function finishEnvironment(map: Civ5Map, climate: ClimateEvidence, p: StandardParameters, relief: number[], seed: string) {
-  if (p.environment === 'DESERT') desertSprings(map, climate, p, seed);
-  else {
-    const rivers = generateRiverNetwork(map.tiles, relief, climate.moisture, map.width, map.height, false, 'REALISTIC', 'NORMAL', randomStream(seed, 'rivers'));
-    map.tiles.forEach((tile, i) => { tile.river = rivers[i]; });
-  }
-}
-
-/** Measure only the finished hexes. No design masks or nominal targets. */
-export function inspectEnvironment(map: Civ5Map, environment: Environment) {
-  const errors: string[] = [], graph = adjacency(map), n = map.tiles.length;
-  const water = (i: number) => isWaterTerrain(map, map.tiles[i]);
-  const land = components(graph, i => !water(i));
-  const edge = (i: number) => graph[i].length < 6;
-  let detail = '';
-  if (environment === 'DESERT') {
-    const pockets = components(graph, i => map.features[map.tiles[i].feature] === 'FEATURE_OASIS');
-    const protectedPocket = (group: number[]) => group.some(i => graph[i].filter(j => map.tiles[j].elevation > 0).length >= 2);
-    if (pockets.length < 2 || pockets.some(group => group.length > 2 || !protectedPocket(group)) ||
-      map.tiles.some(t => t.river || map.terrains[t.terrain] !== 'TERRAIN_DESERT' || /VICTORIA/.test(map.wonders[t.wonder] ?? ''))) {
-      errors.push('Could not form isolated valley springs. Try more relief or a larger map.');
-    }
-    detail = `${pockets.length} sheltered springs`;
-  } else if (environment === 'CALDERA') {
-    const basins = components(graph, water);
-    const centre = Math.floor(map.height / 2) * map.width + Math.floor(map.width / 2);
-    const basin = basins.find(group => group.includes(centre) && !group.some(edge));
-    const span = Math.min(map.width, map.height * HEX_ROW_HEIGHT);
-    if (!basin || basin.length < span * span * .09 || !basins.some(group => group.some(edge))) {
-      errors.push('The crater rim did not enclose a large central sea. Try a squarer map.');
-    }
-    detail = `${basin?.length ?? 0} tiles of enclosed sea`;
-  } else if (environment === 'AEGEAN') {
-    const islands = land.slice(1).filter(group => group.length >= 3 && !group.some(edge));
-    if (!land[0]?.some(edge) || land[0].length < n * .1 || islands.length < 3) {
-      errors.push('Too few distinct offshore islands. Try a larger map.');
-    }
-    detail = `Mainland and ${islands.length} offshore islands`;
-  } else if (environment === 'STRAIT') {
-    const wide = map.width >= map.height, length = wide ? map.height : map.width;
-    const row = (i: number) => wide ? Math.floor(i / map.width) : i % map.width;
-    const seas = components(graph, i => water(i) && !/ICE/.test(map.features[map.tiles[i].feature] ?? ''));
-    const crossing = seas.find(group => group.some(i => row(i) === 0) && group.some(i => row(i) === length - 1));
-    const widths = new Uint32Array(length);
-    for (const i of crossing ?? []) widths[row(i)]++;
-    const throat = Math.min(...widths);
-    const banks = new Set<number>();
-    for (const i of crossing ?? []) if (widths[row(i)] === throat) {
-      for (const j of graph[i]) if (isPassableLand(map, map.tiles[j])) banks.add(j);
-    }
-    if (!crossing || throat > 3 || widths[0] < throat + 3 || widths[length - 1] < throat + 3 ||
-        land.filter(group => group.length >= n * .08 && group.some(i => banks.has(i))).length < 2) {
-      errors.push('The channel needs two accessible banks and connected seas. Try a wider map or fewer mountains.');
-    }
-    detail = `${throat}-hex navigable strait`;
-  }
-  return { detail, errors };
+export function regionalPotential(map: Civ5Map, seed: number, contrast: number) {
+  const { value } = regionalFields(map);
+  return map.tiles.map((tile, i) => {
+    const x = i % map.width, y = Math.floor(i / map.width) * Math.sqrt(3) / 2;
+    const district = noise(x / 9, y / 9, seed) - .5;
+    const local = noise(x / 4, y / 4, seed + 1) - .5;
+    return value[i] * .28 + contrast * (district * .36 + local * .14);
+  });
 }

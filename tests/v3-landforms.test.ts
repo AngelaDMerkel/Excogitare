@@ -84,7 +84,9 @@ test('Native growth is connected, deterministic and constrained to its area budg
 test('The reproduced native ellipses are corrected before climate and resource passes', () => {
   for (const seed of ['round-islands-0', 'round-islands-1', 'round-islands-2']) {
     const request = normalizeV3Request({ mode: 'STANDARD', parameters: { size: 'STANDARD', players: 4, water: 'HIGH', isolation: 'HIGH' } }, seed);
-    const plan = compileV3Plan(request), recipe = { ...plan.recipe, settings: { ...plan.recipe.settings, seed: `${seed}:v3:geography:1` } };
+    // Pin the historical native models independently of Standard's wider pool.
+    const plan = compileV3Plan(request), recipe = { ...plan.recipe, engine: 'EXCOGITARE' as const,
+      mapType: seed === 'round-islands-1' ? 'EARTHSEA' as const : 'RIFT_REALMS' as const, settings: { ...plan.recipe.settings, waterPercent: 68, seed: `${seed}:v3:geography:1` } };
     const old = generateMapFoundation(recipe);
     const updated = generateMapFoundation(recipe, undefined, { fieldConstruction: 'BRANCHING', coordinateSpace: 'HEX' });
     assert.equal(assessCoastlines(old).accepted, false);
