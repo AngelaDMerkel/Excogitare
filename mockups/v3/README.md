@@ -24,7 +24,13 @@ Generate becomes Cancel generation while a worker is running. Progress uses the 
 
 ## Save
 
-Desktop **Save .Civ5Map** sits 12px below the left sidebar in Generate and Refine. **Layers** sits above the snapshots, aligned with the sidebar top and matching the 88px thumbnail width, with a 12px gap before the first snapshot. An opaque paper background keeps it visible. The attached toggle menu groups Landscape, Water, Resources, Starts & landmarks and Guides, with plain text rows and aligned counts/switches. Map view uses the shared field grid and anchored dropdown menu. Counts follow the displayed map. A Map view selector shows terrain movement, freshwater access, reachable settlement terrain and current opening-region scores. Unknown resource categories remain separate. Hover-only tile details align with the bottom of Save and disappear outside the map. It stays outside map-fit calculations, so opening or closing it preserves map position and zoom. Its trigger, Escape and outside clicks dismiss it; the menu repositions within smaller desktop windows and closes on mobile. Planned-start markers make the evaluated regions inspectable; ordinary game-map exports still let Civ V assign starts. It downloads the accepted map through the existing writer and blocks supported placement or binary errors. The standalone Keep/Kept button and bookmark filter are removed; approved 03 adds direct bookmark and download actions to each history thumbnail.
+Desktop **Save .Civ5Map** sits 12px below the left sidebar in Generate and Refine. It downloads the accepted map and blocks supported placement or binary errors. Each history thumbnail also has direct bookmark and download actions.
+
+## Layers
+
+The 88px side pull sits 12px above the first snapshot. **Layers** slides over history and matches the Generate frame, including its header and scale. All five groups stay available. The drawer and the Map view list close in order with Escape. The right chevron or an outside click dismisses the drawer. Map framing stays fixed and mobile hides the drawer.
+
+Counts follow the displayed map. Map view shows movement, freshwater access, settlement potential and starting balance. Unknown resource categories remain separate. Tile details align with the bottom of Save and disappear when the pointer leaves the map.
 
 Save uses the existing `.Civ5Map` format. Civ VI export is not implemented. Ordinary Civ5Map output does not carry the planned starting positions; Civ V assigns starts at game creation.
 
@@ -61,7 +67,7 @@ The latest 100 accepted snapshots and the selected map are stored locally in thi
 - `history-carousel.js`: aligns the history fade with the sidebar bottom.
 - `history-actions.css`: approved selection corners, hover/focus buttons, gold bookmarks and preserved 24px targets. The actions in `app.js` update bookmark metadata in place and export the chosen snapshot through the shared writer.
 - `sidebar.css`: shared panel width, spacing, control grid, frame scaling and action/progress layout for Generate, Advanced and Refine.
-- `layers.css`, `layers.js`: approved checklist overlay, shared by Generate and Refine; keeps existing native layer inputs and rendering handlers.
+- `layers.css`, `layers.js` provide the shared Quiet switches drawer and display controls.
 - `sidebar-fit.js`: measures the Standard Generate reference for every desktop workspace; updates canvas/history alignment.
 - `select-menus.js`, `select-menus.css`: shared field-aligned dropdowns with gold experimental choices.
 - `dimension-warnings.js`, `dimension-warnings.css`: earlier warning treatment retained for historical mockups.

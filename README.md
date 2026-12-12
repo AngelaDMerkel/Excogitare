@@ -4,7 +4,7 @@ Generate and refine **Civilization V maps** in your browser. Start with a random
 
 Generation and editing run locally in your browser. No account is required.
 
-![Generate workspace with eleven Standard controls, a generated world and snapshot history](docs/images/v3-generate.jpg)
+![Generate workspace with the Layers button above the snapshot history](docs/images/v3-side-pull.png)
 
 *Generate a world, make small changes in Refine, and save the result as a `.Civ5Map`.*
 
@@ -90,11 +90,11 @@ Try **Map details → Load repair example** for a map with three deliberate prob
 
 ## Layers and history
 
-![Layers menu with aligned labels, counts, switches and the shared Map view dropdown](docs/images/v3-layers-coherent.png)
+![The Layers drawer beside Generate, showing five groups of switches and counts for the current map](docs/images/v3-quiet-layers.png)
 
 *Numbered markers show planned player starts; smaller green markers show city-state starts. Counts follow the map you are viewing.*
 
-Drag the canvas to pan and scroll to zoom. The map can move behind the controls. **Layers** overlays the canvas without changing your position or zoom:
+Drag the canvas to pan and scroll to zoom. Choose **Layers** above the snapshots to open the right drawer. It covers history and keeps your map position and zoom. The switches control five groups.
 
 - **Landscape** controls relief, woodland and wetland features.
 - **Water** controls rivers, inferred lake highlights and sea ice.
@@ -104,7 +104,7 @@ Drag the canvas to pan and scroll to zoom. The map can move behind the controls.
 
 Hover over the map for tile details and resource quantities; the popup disappears when you move away. **Map view** offers Movement, Freshwater, Settlement potential and Starting balance views. Movement and settlement are terrain estimates; balance compares reachable opening terrain rather than predicting game outcomes. Small enclosed coastal water bodies are inferred as lakes. Starting balance requires at least two valid player starts.
 
-Close Layers with its button, **Escape**, or a click outside the menu. Display controls do not change the saved map.
+Use the right-facing arrow, press **Escape** or click outside the drawer to return to history. If the Map view list is open, the first **Escape** closes the list. Display controls do not change the saved map.
 
 ![Navy corners mark the selected history thumbnail; gold marks a bookmarked snapshot](docs/images/v3-history-selection.png)
 
