@@ -36,13 +36,18 @@
     const anchor=active.button.getBoundingClientRect(),scroller=active.button.closest('.panel-scroll,.layer-popover')?.getBoundingClientRect();
     if(scroller&&(anchor.bottom<scroller.top||anchor.top>scroller.bottom)){close();return;}
     const longest=Math.max(0,...options(active).map(option=>option.label.length));
-    const width=Math.min(innerWidth-24,Math.max(anchor.width,128,longest*6+42));
+    // Keep the drawer list inside its field edges. Very short windows need a
+    // minimum readable width, so let it grow towards the canvas in that case.
+    const inDrawer=!!active.button.closest('.layer-drawer');
+    const minWidth=inDrawer?146:Math.max(128,longest*6+42);
+    const width=Math.min(innerWidth-24,Math.max(anchor.width,minWidth));
     menu.style.width=`${width}px`;menu.style.maxHeight='';
     const height=menu.scrollHeight,below=innerHeight-anchor.bottom-18,above=anchor.top-18;
     const up=height>below&&above>below,room=Math.max(0,up?above:below);
     if(room<40){close(true);return;}
     menu.style.maxHeight=`${room}px`;
-    menu.style.left=`${Math.max(12,Math.min(anchor.left,innerWidth-width-12))}px`;
+    const left=inDrawer?anchor.right-width:anchor.left;
+    menu.style.left=`${Math.max(12,Math.min(left,innerWidth-width-12))}px`;
     menu.style.top=`${up?anchor.top-Math.min(height,room)-6:anchor.bottom+6}px`;
   }
   function choose(value){
