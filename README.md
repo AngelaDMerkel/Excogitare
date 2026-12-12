@@ -4,7 +4,7 @@ Generate and refine **Civilization V maps** in your browser. Start with a random
 
 Generation and editing run locally in your browser. No account is required.
 
-![Generate with Players and Size pinned, Randomise remaining and the history filter](docs/images/v3-generate.jpg)
+![Generate workspace with eleven Standard controls, a generated world and snapshot history](docs/images/v3-generate.jpg)
 
 *Generate a world, make small changes in Refine, and save the result as a `.Civ5Map`.*
 
@@ -13,8 +13,6 @@ Generation and editing run locally in your browser. No account is required.
 ## Generate
 
 Start with **Randomise all** to discover a world. It chooses fresh Standard settings, generates the map, then shows the chosen values so you can make small adjustments. **Generate** keeps your settings and creates another map.
-
-Hover over a Standard field or focus it with the keyboard to reveal its pin. Pin **Players** and **Size**, for example, then choose **Randomise remaining** to explore new maps for the same group. You can still edit a pinned value. Pins apply to desktop randomisation until you unpin them, load another Standard setup or reload the page. **Unpin all** restores the full roll.
 
 Standard describes how you want the world to play. The generator chooses the underlying map type and develops its geography, climate and resources. Geometry defines the available space: local landforms keep consistent proportions while their growth and arrangement respond to the canvas boundaries.
 
@@ -34,7 +32,7 @@ Standard describes how you want the world to play. The generator chooses the und
 
 Standard generation checks planned starting regions and normalizes nearby resource budgets. This helps compare openings; it does not guarantee equal outcomes in Civ V.
 
-Click the map title or **Map details** to read the premise and assessment notes. For generated maps, **Copy seed** copies the original seed. **Use this map’s settings** loads the source Standard or Advanced controls for another roll with a fresh seed. **Undo settings change** restores your previous drafts until you edit the controls. Refine edits are separate from those source settings. While a map is being built, **Cancel generation** preserves your current map.
+**Map details** shows the seed, premise and assessment notes. **Use this map’s settings** loads a generated snapshot’s source Standard or Advanced controls for another roll with a fresh seed. **Undo settings change** restores your previous drafts until you edit the controls. Refine edits are separate from those source settings. While a map is being built, **Cancel generation** preserves your current map.
 
 ## Advanced options
 
@@ -58,23 +56,21 @@ Work on the current map or choose **Import** to open a `.Civ5Map`. You can also 
 
 ### Local refinement
 
-![Hovering over a 38-tile woodland region before selecting it](docs/images/v3-region-preview.png)
+![Refine controls with a connected woodland region selected for thinning](docs/images/v3-refine-controls.png)
 
-*The outline previews 38 connected woodland tiles. Click to select them and see the count beside Local refinement.*
+*The outlined region is the target. Its tile count appears beside Local refinement.*
 
 Choose **Select by**:
 
 | Selection | How to use it |
 |---|---|
-| **Geographic region** | Hover to see the boundary and tile count, then click to select. Shift-click adds a region. Alt/Option-click removes one. |
+| **Geographic region** | Choose a region type, then click the map. Shift-click adds a region; Alt/Option-click removes one. |
 | **Area** | Drag a rectangle, or click custom-boundary corners and choose **Finish boundary**. Enter finishes; Escape cancels an unfinished boundary. |
 | **Single tile** | Click one hex. |
 
 Choose a **Category**, **Change** and, for larger selections, **Strength**. Available adjustments include adding or thinning woodland, lowering relief, draining marshland, adding suitable oases and relocating resource deposits within the target. **Starts → Review starting balance** opens the existing map view.
 
 Select **Preview local changes**, compare **Original / Proposed**, then **Apply** or **Discard**. The preview reports changed tiles and content removals. Apply creates a history snapshot; **Undo / Redo** steps through accepted edits in the current editing session. Importing or restoring another map starts a new undo sequence.
-
-During a preview, **Save original .Civ5Map** and **D** download the map as it was before the preview. Choose **Apply** first to include the proposed changes.
 
 ### Global changes
 
@@ -88,7 +84,7 @@ Resource redistribution preserves deposit types and quantities where legal desti
 
 ![Grouped terrain, feature and resource findings with corrections in the fixed preview footer](docs/images/v3-refine-repairs.png)
 
-Run **Check map**, or choose **Review issues** if a placement error blocks saving. Expand a group and click a finding to centre and zoom in on its tile. Press **F** to fit the map again. Use the checkboxes to choose fixes. **Preview corrections** shows the changes and removals before Apply. Large result sets show the first 100 findings. Recheck after correcting them.
+Run **Check map** to group supported terrain, feature, resource and natural-wonder placement problems. Expand a group, select findings and click a finding to highlight its location. **Preview corrections** shows the changes and removals before Apply. Large result sets show the first 100 findings; recheck after correcting them.
 
 Try **Map details → Load repair example** for a map with three deliberate problems. Placement checks cover the supported rules; Civ V remains the final check for game compatibility.
 
@@ -108,11 +104,11 @@ Drag the canvas to pan and scroll to zoom. The map can move behind the controls.
 
 Hover over the map for tile details and resource quantities; the popup disappears when you move away. **Map view** offers Movement, Freshwater, Settlement potential and Starting balance views. Movement and settlement are terrain estimates; balance compares reachable opening terrain rather than predicting game outcomes. Small enclosed coastal water bodies are inferred as lakes. Starting balance requires at least two valid player starts.
 
-After changing a switch or map view, **Reset layers** restores the default display. Close Layers with its button, **Escape**, or a click outside the menu. Display controls do not change the saved map.
+Close Layers with its button, **Escape**, or a click outside the menu. Display controls do not change the saved map.
 
-![Snapshot 5 shows 19 tiles changed by Thin woodland. Gold marks a bookmarked snapshot.](docs/images/v3-revision-history.png)
+![Navy corners mark the selected history thumbnail; gold marks a bookmarked snapshot](docs/images/v3-history-selection.png)
 
-History stores up to **100 snapshots**, newest first. Choose **All**, **Bookmarked** or **Hidden** below Layers without changing the current map. Each new session starts with All. Navy corners mark the selected snapshot. Click a thumbnail to restore it. Hover or focus it to identify a revision and reveal its actions.
+History stores up to **100 snapshots**, newest first. Click a thumbnail to restore it; navy corner marks show the selected map. Hover over a thumbnail, or focus it with the keyboard, to reveal:
 
 - **Bookmark** at the upper right: keeps that snapshot in browser history. Gold means bookmarked; click again to remove the bookmark.
 - **Download** at the lower right: saves that snapshot as a `.Civ5Map` without switching away from the current map or a Refine preview.
@@ -123,7 +119,7 @@ Bookmarks count toward the 100-snapshot limit. New snapshots replace the oldest 
 
 | Key | Action |
 |---|---|
-| **R** | Randomise unpinned Standard settings and generate a map. |
+| **R** | Randomise all settings and generate a map. |
 | **G** | Generate using the current settings. |
 | **F** | Fit and centre the map between the controls. |
 | **D** | Download the accepted map as `.Civ5Map`. |

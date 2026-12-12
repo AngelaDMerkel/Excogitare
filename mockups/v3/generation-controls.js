@@ -102,25 +102,6 @@
     ],
   };
   const advanced = {};
-  const pins = new Set();
-  function setPins(keys) {
-    pins.clear();
-    for (const key of keys) pins.add(key);
-    document.dispatchEvent(new Event('v3:pins-change'));
-  }
-  function randomise() {
-    const request = {mode:'RANDOMISE', fullSizeRange:true};
-    if (pins.size) {
-      const values = standardValues();
-      request.pinned = Object.fromEntries([...pins].map(key => [key, values[key]]));
-    }
-    return request;
-  }
-  function standardValues() {
-    const parameters = Object.fromEntries(standard.map(def => [def.key, $(`standard-${def.key}`).value]));
-    parameters.players = Number(parameters.players);
-    return parameters;
-  }
   const presetByEngine = {};
   const automaticValue = '__AUTO__';
   function addOptions(input,choices,key){
@@ -170,7 +151,7 @@
   function syncEditor(){const expanded=$('advanced-options').open;$('standard-generation').hidden=expanded;$('standard-generation').inert=expanded;$('standard-generation').setAttribute('aria-hidden',String(expanded));document.dispatchEvent(new Event('v3:controls-change'));const scroll=$('generate-panel').closest('.panel-scroll');if(scroll)scroll.scrollTop=0;}
   $('advanced-options').addEventListener('toggle',syncEditor);
   function read(){
-    if(!$('advanced-options').open)return {mode:'STANDARD',parameters:standardValues()};
+    if(!$('advanced-options').open){const parameters=Object.fromEntries(standard.map(def=>[def.key,$(`standard-${def.key}`).value]));parameters.players=Number(parameters.players);return {mode:'STANDARD',parameters};}
     // Commit numeric/text fields from their visible values before snapshotting.
     // This also covers Enter submission and assistive input that has not blurred.
     for(const input of root.querySelectorAll('input'))input.dispatchEvent(new Event('change',{bubbles:true}));
@@ -204,7 +185,7 @@
   }
   function captureDrafts(){
     for(const input of root.querySelectorAll('input'))input.dispatchEvent(new Event('change',{bubbles:true}));
-    return {parameters:standardValues(),pins:[...pins],advanced:{...advanced},presets:{...presetByEngine},expanded:$('advanced-options').open};
+    return {parameters:Object.fromEntries(standard.map(def=>[def.key,$(`standard-${def.key}`).value])),advanced:{...advanced},presets:{...presetByEngine},expanded:$('advanced-options').open};
   }
   function reflectAdvanced(){
     updateMapTypes();renderEngineFields();
@@ -215,17 +196,13 @@
     for(const key of Object.keys(advanced))delete advanced[key];Object.assign(advanced,saved.advanced);
     for(const key of Object.keys(presetByEngine))delete presetByEngine[key];Object.assign(presetByEngine,saved.presets);
     for(const def of standard)$(`standard-${def.key}`).value=saved.parameters[def.key];
-    setPins(saved.pins);reflectAdvanced();$('advanced-options').open=saved.expanded;syncEditor();
+    reflectAdvanced();$('advanced-options').open=saved.expanded;syncEditor();
   }
   function reuse(request){
     const source=snapshotSettings(request),previous=captureDrafts();
-    if(source.mode==='STANDARD'){setPins([]);applyStandard(source.parameters);}
+    if(source.mode==='STANDARD')applyStandard(source.parameters);
     else{for(const key of Object.keys(advanced))delete advanced[key];Object.assign(advanced,source.values);for(const key of Object.keys(presetByEngine))delete presetByEngine[key];if(advanced.engine&&advanced.preset)presetByEngine[advanced.engine]=advanced.preset;reflectAdvanced();$('advanced-options').open=true;syncEditor();}
     return previous;
   }
-  window.V3GenerationControls={read,applyStandard,reuse,restoreDrafts,randomise,
-    isPinned:key=>pins.has(key),
-    togglePin:key=>setPins(pins.has(key)?[...pins].filter(item=>item!==key):[...pins,key]),
-    unpinAll:()=>setPins([]),
-  };
+  window.V3GenerationControls={read,applyStandard,reuse,restoreDrafts};
 })();

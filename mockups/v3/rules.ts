@@ -25,7 +25,7 @@ export function repair(map: Civ5Map, ids: string[]) {
 
 export function save(map: Civ5Map, originalBytes?: ArrayBuffer) {
   const issues = inspect(map);
-  if (issues.length) throw Object.assign(new Error('Correct tile-placement issues before saving this map.'), { placementCount: issues.length });
+  if (issues.length) throw new Error('Correct tile-placement issues before saving this map.');
   const bytes = originalBytes ? updateCiv5Map(originalBytes, map) : serializeCiv5Map(map);
   const errors = inspectCiv5MapStructure(bytes).filter(issue => issue.severity === 'ERROR');
   if (errors.length) throw new Error(errors[0].message);

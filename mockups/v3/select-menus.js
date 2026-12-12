@@ -1,22 +1,12 @@
 /* Field-anchored menus; existing selects and change handlers own the settings. */
 (() => {
   const root=document.getElementById('generate-panel');if(!root)return;const roots=[root];
-  const historyPicker=document.getElementById('history-visibility');
-  if(historyPicker)roots.push(historyPicker.closest('.shelf'));
   const chevron='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>';
   const caution='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" aria-hidden="true"><path d="M7 2.5a1.2 1.2 0 0 1 2 0l5.5 10a1 1 0 0 1-.9 1.5H2.4a1 1 0 0 1-.9-1.5Z"/><path d="M8 6v3m0 2v.5"/></svg>';
   const check='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m3 8 3 3 7-7"/></svg>';
   const catalogues={size:window.V3Dimensions.V3_MAP_SIZES,geometry:window.V3Dimensions.V3_MAP_GEOMETRIES};
   const risk=kind=>kind==='size'?'More memory. Civ V support varies.':'May limit starts. Civ V support varies.';
   const fields=[];
-  function addPin(field,control){
-    if(!document.getElementById('unpin-all')||!field.input.closest('#standard-generation'))return;
-    const pin=document.createElement('button');
-    pin.type='button';pin.className='setting-pin';pin.innerHTML='<span data-icon="pin"></span>';
-    pin.setAttribute('aria-label',`Pin ${field.label} for Randomise`);
-    pin.onclick=()=>window.V3GenerationControls.togglePin(field.kind);
-    control.append(pin);icons(pin);field.pin=pin;
-  }
   const menu=document.createElement('div');menu.id='setting-options';menu.className='select-menu';menu.setAttribute('role','dialog');menu.setAttribute('aria-modal','false');menu.hidden=true;document.body.append(menu);
   let active=null,typed='',typedAt=0;
   function experimental(field,value){return catalogues[field.kind]?.some(option=>option.id===value&&option.experimental)||false;}
@@ -34,12 +24,6 @@
       if(field.value.textContent!==label)field.value.textContent=label;
       if(field.warning.hidden===warning)field.warning.hidden=!warning;
       if(field.button.disabled!==field.input.disabled)field.button.disabled=field.input.disabled;
-      if(field.pin){
-        const pinned=window.V3GenerationControls.isPinned(field.kind);
-        field.pin.setAttribute('aria-pressed',String(pinned));
-        field.pin.title=pinned?`Unpin ${field.label}`:`Keep ${field.label} when randomising`;
-        if(field.pin.disabled!==field.input.disabled)field.pin.disabled=field.input.disabled;
-      }
       field.button.classList.toggle('is-experimental',warning);
       field.button.setAttribute('aria-label',`${field.label}: ${label}${warning?', experimental':''}`);
       if(warning)field.button.setAttribute('aria-description',risk(field.kind));else field.button.removeAttribute('aria-description');
@@ -58,8 +42,7 @@
     const up=height>below&&above>below,room=Math.max(0,up?above:below);
     if(room<40){close(true);return;}
     menu.style.maxHeight=`${room}px`;
-    const left=active.input===historyPicker?anchor.right-width:anchor.left;
-    menu.style.left=`${Math.max(12,Math.min(left,innerWidth-width-12))}px`;
+    menu.style.left=`${Math.max(12,Math.min(anchor.left,innerWidth-width-12))}px`;
     menu.style.top=`${up?anchor.top-Math.min(height,room)-6:anchor.bottom+6}px`;
   }
   function choose(value){
@@ -124,11 +107,10 @@
       const control=document.createElement('span');control.className='select-control';const button=document.createElement('button');button.type='button';button.id=`menu-${input.id}`;button.className='select-trigger';button.setAttribute('aria-haspopup','dialog');button.setAttribute('aria-controls',menu.id);button.setAttribute('aria-expanded','false');caption.htmlFor=button.id;if(input.hasAttribute('aria-describedby'))button.setAttribute('aria-describedby',input.getAttribute('aria-describedby'));
       const value=document.createElement('span');value.className='select-value';const warning=document.createElement('span');warning.className='select-warning';warning.innerHTML=caution;warning.setAttribute('aria-hidden','true');const arrow=document.createElement('span');arrow.className='select-arrow';arrow.innerHTML=chevron;button.append(value,warning,arrow);
       original.replaceWith(fieldRow);control.append(input,button);fieldRow.append(caption,control);
-      const field={input,button,value,warning,label,kind:input.dataset.setting};fields.push(field);addPin(field,control);button.onclick=()=>{if(active===field)close();else open(field);};button.onkeydown=event=>keys(event,field);input.addEventListener('change',sync);
+      const field={input,button,value,warning,label,kind:input.dataset.setting};fields.push(field);button.onclick=()=>{if(active===field)close();else open(field);};button.onkeydown=event=>keys(event,field);input.addEventListener('change',sync);
     }
     sync();
   }
-  document.addEventListener('v3:pins-change',sync);
   menu.addEventListener('keydown',event=>keys(event));
   document.addEventListener('pointerdown',event=>{if(active&&!menu.contains(event.target)&&!active.button.contains(event.target))close();});
   document.addEventListener('v3:controls-change',()=>{sync();close();});document.addEventListener('v3-workspace-change',()=>close());document.addEventListener('toggle',position,true);

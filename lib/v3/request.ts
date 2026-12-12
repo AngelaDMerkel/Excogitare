@@ -45,15 +45,6 @@ export function normalizeV3Request(input: unknown, suppliedSeed?: string): V3Req
     for (const key of Object.keys(STANDARD_CHOICES) as (keyof StandardParameters)[]) (parameters as Record<string, unknown>)[key] = choose((key === 'size' ? V3_RANDOM_SIZES : key === 'geometry' ? V3_RANDOM_GEOMETRIES : STANDARD_CHOICES[key]) as readonly unknown[], random);
     if (raw.fullSizeRange !== undefined && typeof raw.fullSizeRange !== 'boolean') throw new Error('The random size policy must be enabled or disabled.');
     if (!raw.fullSizeRange) parameters.size = choose(['TINY', 'SMALL', 'STANDARD'] as const, random);
-    // Draw every field before applying pins so adding one cannot shift the other seeded choices.
-    if (raw.pinned !== undefined) {
-      for (const [key, value] of Object.entries(object(raw.pinned))) {
-        if (!Object.hasOwn(STANDARD_CHOICES, key) || !(STANDARD_CHOICES[key as keyof StandardParameters] as readonly unknown[]).includes(value)) {
-          throw new Error(`Unsupported Standard ${key}: ${String(value)}.`);
-        }
-        (parameters as Record<string, unknown>)[key] = value;
-      }
-    }
     return { mode: 'STANDARD', seed, parameters };
   }
   if (raw.mode === 'STANDARD') {

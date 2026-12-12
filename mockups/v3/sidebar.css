@@ -30,26 +30,3 @@ body[data-layout=two-workspaces][data-fit-sidebar] #standard-generation[hidden]{
 /* Refine uses Generate's frame without presenting its controls or reserving an empty footer. */
 body[data-layout=two-workspaces][data-fit-sidebar] #generate-panel[hidden]{display:block!important;position:absolute;inset:0 0 auto;height:0;overflow:hidden;visibility:hidden;pointer-events:none}
 body[data-layout=two-workspaces][data-fit-sidebar] .panel.refine .panel-actions{display:block;position:absolute;left:0;right:0;bottom:0;visibility:hidden;pointer-events:none}
-
-.roll-actions{display:flex;align-items:baseline;gap:6px}
-.roll-actions .randomise-all{flex:1;width:auto}
-#unpin-all{min-height:31px;padding:5px 8px}
-.roll-actions .text-button:hover{color:var(--brand-night);text-decoration:underline;text-underline-offset:3px}
-.panel-actions:has(.generation-status:not([hidden])) .roll-actions{visibility:hidden}
-
-.save-error{position:absolute;left:calc(100% + 12px);bottom:0;width:min(256px,calc(100vw - 100% - 48px));border-radius:8px;padding:12px 14px 6px;overflow-wrap:anywhere}
-.save-error p{font-size:11px;line-height:1.45;color:#855234}
-.save-error .text-button{min-height:28px;padding:4px 0;margin:3px 14px 0 0}
-.save-error #review-save{color:var(--brand-night);text-decoration:underline;text-underline-offset:3px}
-.desktop-map-actions:has(.save-error:not([hidden])){z-index:36}
-body[data-layout=two-workspaces]:not(.mobile-simple) .footnote:has(details[open]){z-index:37}
-
-/* The same details panel opens at either the atlas title or the footer. */
-.world-header button#world-title{display:block;max-width:100%;min-height:0;padding:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border-radius:0;background:transparent;font:inherit;letter-spacing:inherit;text-align:left;opacity:1}
-#world-title:is(:hover,:focus-visible):enabled{text-decoration:underline;text-decoration-color:#b89a60;text-underline-offset:3px;text-decoration-thickness:1px;outline:none}
-#map-details{width:min(278px,calc(100vw - 24px));padding:14px 16px 10px;overflow:auto;max-height:calc(100dvh - 64px);overflow-wrap:anywhere;outline:none}
-.at-title #map-details{position:fixed;left:var(--details-x);top:var(--details-y);bottom:auto;max-height:calc(100dvh - var(--details-y) - 12px);max-width:var(--details-width)}
-#details-name{display:block;color:var(--ink);font-weight:500;font-size:12px;margin-bottom:4px}
-#map-details button{display:flex;margin-top:4px;padding:4px 0;min-height:24px;justify-content:flex-start;text-align:left}
-#map-details button:hover{background:none;text-decoration:underline;text-underline-offset:3px}
-#map-details #example-map{color:var(--muted)}
