@@ -9,7 +9,13 @@
   }
   function refresh(){
     document.body.classList.toggle('mobile-simple',media.matches);
-    if(media.matches){for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close();document.getElementById('layers-menu').hidden=true;document.getElementById('layers-button').setAttribute('aria-expanded','false');}
+    if(media.matches){
+      for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close();
+      if(!window.V3Layers){
+        document.getElementById('layers-menu').hidden=true;
+        document.getElementById('layers-button').setAttribute('aria-expanded','false');
+      }
+    }
     requestAnimationFrame(()=>window.V3Mobile.refresh());
   }
   media.addEventListener('change',refresh);refresh();

@@ -117,7 +117,19 @@
   document.querySelector('.panel-scroll').addEventListener('scroll',position);window.addEventListener('resize',()=>requestAnimationFrame(position));window.addEventListener('v3:sidebar-fit',()=>requestAnimationFrame(position));
   const observer=new MutationObserver(install),observeOptions={childList:true,subtree:true,attributes:true,attributeFilter:['disabled','hidden','inert']};observer.observe(root,observeOptions);
   document.addEventListener('v3:refine-ready',()=>{const refine=document.getElementById('refine-panel');if(refine&&!roots.includes(refine)){roots.push(refine);observer.observe(refine,observeOptions);}install();});
-  document.addEventListener('v3:layers-ready',()=>{const layers=document.getElementById('layers-menu');if(layers&&!roots.includes(layers)){roots.push(layers);observer.observe(layers,observeOptions);layers.addEventListener('scroll',position,true);}install();});
+  document.addEventListener('v3:layers-ready',()=>{
+    const layers=document.getElementById('layers-menu');
+    if(layers&&!roots.includes(layers)){
+      roots.push(layers);
+      observer.observe(layers,observeOptions);
+      layers.addEventListener('scroll',position,true);
+      // A keyboard user can open Map view while the drawer is still sliding in.
+      layers.addEventListener('transitionend',event=>{
+        if(event.target===layers&&event.propertyName==='translate')position();
+      });
+    }
+    install();
+  });
   new MutationObserver(position).observe(document.body,{attributes:true,attributeFilter:['class']});
   install();
 })();

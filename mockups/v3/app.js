@@ -198,7 +198,7 @@ $('surprise').onclick=()=>runGeneration(window.V3GenerationControls.read());
 if($('randomise-all'))$('randomise-all').onclick=()=>runGeneration({mode:'RANDOMISE',fullSizeRange:true},true);
 $('layers-button').onclick=()=>{const open=$('layers-menu').hidden;$('layers-menu').hidden=!open;$('layers-button').setAttribute('aria-expanded',String(open));};
 document.querySelectorAll('[data-layer]').forEach(input=>input.onchange=()=>{layers[input.dataset.layer]=input.checked;renderMap();});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){$('layers-menu').hidden=true;$('layers-button').setAttribute('aria-expanded','false');}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!window.V3Layers){$('layers-menu').hidden=true;$('layers-button').setAttribute('aria-expanded','false');}});
 
 function changedTiles(map){return map.tiles.flatMap((tile,i)=>JSON.stringify(tile)!==JSON.stringify(current.map.tiles[i])?[i]:[]);}
 function startPreview(map,title,detail,kind){const changed=changedTiles(map);if(!changed.length){toast('There are no suitable changes for these settings.');return;}preview={map,title,detail,changed,kind};showOriginal=false;$('preview-bar').hidden=false;$('preview-title').textContent=title;$('preview-detail').textContent=`${changed.length} tile${changed.length===1?'':'s'}${detail?' · '+detail:''}`;$('preview-detail').title=$('preview-detail').textContent;$('compare').textContent='Show original';$('compare').setAttribute('aria-pressed','false');window.V3Refine?.sync();syncSettingsReuse();renderMap();if(!window.V3Refine&&innerWidth<761)$('preview-bar').scrollIntoView({block:'center',behavior:'instant'});}

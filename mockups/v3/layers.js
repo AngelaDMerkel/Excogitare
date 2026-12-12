@@ -3,11 +3,11 @@
   const paths={land:'m2 20 7-14 5 9 3-6 5 11ZM6 12l3 2 3-2',wood:'M12 2 5 12h4l-5 6h7v4h2v-4h7l-5-6h4Z',wet:'M4 18h16M6 15V8m6 7V5m6 10V9',water:'M3 7c4-5 6 5 10 0s6 4 8 0M3 15c4-5 6 5 10 0s6 4 8 0',ice:'m12 2 0 20M3 7l18 10M3 17 21 7',bonus:'M12 22V3M12 9C5 9 5 5 5 3c6 0 7 3 7 6Zm0 6c7 0 7-4 7-6-6 0-7 3-7 6Z',luxury:'m3 8 5-5h8l5 5-9 13Zm0 0h18M8 3l4 18 4-18',strategic:'m4 15 5-8h10l3 8-5 5H7Zm0 0h18M9 7l-2 13m12-13-2 13',start:'M12 22s7-7 7-13a7 7 0 0 0-14 0c0 6 7 13 7 13ZM9 9a3 3 0 1 0 6 0 3 3 0 1 0-6 0',city:'M3 21h18M5 21V9h6v12m0-16h8v16M6 5h3M14 9h2m-2 5h2',wonder:'m12 2 3 7 7 3-7 3-3 7-3-7-7-3 7-3Z',grid:'m12 2 9 5v10l-9 5-9-5V7Zm-9 5 9 5 9-5m-9 5v10',coordinates:'M3 12h18M12 3v18M6 6h12v12H6Z',issues:'m12 3 10 18H2Zm0 5v6m0 3v1',close:'m6 6 12 12M6 18 18 6',layers:'m12 3 10 6-10 6L2 9Zm-10 10 10 6 10-6M2 17l10 6 10-6',fish:'M3 12c5-8 10-8 15 0-5 8-10 8-15 0Zm15 0 4-5v10Z',horse:'m6 21 2-10-3-2 6-7 7 4 2 15M11 2v5h5',oil:'M12 2S4 11 4 15a8 8 0 0 0 16 0c0-4-8-13-8-13Z'};
   const svg=key=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[key]||paths.land}"/></svg>`;
   const groups=[
-    ['Landscape',[['relief','Hills & mountains','land'],['woods','Forest & jungle','wood'],['wetlands','Marsh, floodplains & oases','wet']]],
-    ['Water',[['rivers','Rivers','water'],['lakes','Lakes','water'],['ice','Sea ice','ice']]],
-    ['Resources',[['bonus','Bonus','bonus'],['luxury','Luxury','luxury'],['strategic','Strategic','strategic'],['other','Other resources','resources']]],
-    ['Starts & landmarks',[['players','Planned player starts','start'],['cities','City-state starts','city'],['wonders','Natural wonders','wonder']]],
-    ['Guides',[['grid','Hex grid','grid'],['coordinates','Tile coordinates','coordinates'],['issues','Terrain issues','issues']]]
+    ['Landscape',[['relief','Hills & mountains'],['woods','Forest & jungle'],['wetlands','Marsh, floodplains & oases']]],
+    ['Water',[['rivers','Rivers'],['lakes','Lakes'],['ice','Sea ice']]],
+    ['Resources',[['bonus','Bonus'],['luxury','Luxury'],['strategic','Strategic'],['other','Other resources']]],
+    ['Starts & landmarks',[['players','Planned player starts'],['cities','City-state starts'],['wonders','Natural wonders']]],
+    ['Guides',[['grid','Hex grid'],['coordinates','Tile coordinates'],['issues','Terrain issues']]]
   ];
   const settings={relief:true,woods:true,wetlands:true,rivers:true,lakes:true,ice:true,bonus:false,luxury:true,strategic:true,other:true,players:true,cities:true,wonders:true,grid:false,coordinates:false,issues:false};
   const views={normal:'Normal',movement:'Movement',freshwater:'Freshwater',settlement:'Settlement potential',balance:'Starting balance'};
@@ -15,14 +15,48 @@
   let lastMap=null,mapView='normal',hoverFrame=0,hoverIndex=null;
   const el=(tag,cls,text)=>{const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node;};
   const name=value=>(value||'').replace(/^(TERRAIN|FEATURE|RESOURCE)_/,'').toLowerCase().replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase());
-  const menu=$('layers-menu'),trigger=$('layers-button');
-  menu.className='layer-popover';menu.replaceChildren();menu.setAttribute('role','dialog');menu.setAttribute('aria-modal','false');menu.setAttribute('aria-label','Layers');document.body.append(menu);
-  trigger.setAttribute('aria-haspopup','dialog');trigger.innerHTML=svg('layers')+'<span>Layers</span><span class="layers-chevron" aria-hidden="true"></span>';
+  const menu=$('layers-menu'),trigger=$('layers-button'),shelf=document.querySelector('.shelf');
+  menu.className='paper layer-popover layer-drawer';
+  menu.replaceChildren();
+  menu.setAttribute('role','dialog');
+  menu.setAttribute('aria-modal','false');
+  menu.setAttribute('aria-labelledby','layers-heading');
+  document.querySelector('.workspace').append(menu);
+  trigger.setAttribute('aria-haspopup','dialog');
+  trigger.innerHTML='<span class="layer-handle" aria-hidden="true"></span><span>Layers</span>';
+  const header=el('header','brand layer-drawer-heading'),heading=el('h2','','Layers');
+  heading.id='layers-heading';
+  const dismiss=el('button','layer-dismiss');
+  dismiss.type='button';
+  dismiss.setAttribute('aria-label','Close Layers');
+  dismiss.onclick=()=>close(true);
+  header.innerHTML=svg('layers');
+  header.append(heading,dismiss);
   const picker=el('label','layer-view-picker'),viewSelect=el('select');viewSelect.id='layer-map-view';viewSelect.setAttribute('aria-label','Map view');
   for(const [value,title] of Object.entries(views)){const option=el('option','',title);option.value=value;viewSelect.append(option);}picker.append(el('span','','Map view'),viewSelect);
-  const sections=el('div','layer-sections');menu.append(picker,sections);
+  const sections=el('div','layer-sections');menu.append(header,picker,sections);
   const hints={grid:'Hex tile boundaries',relief:'Tiles with hills or mountains',woods:'Forest or jungle tiles',wetlands:'Marsh, floodplain or oasis tiles',rivers:'Encoded river edges',lakes:'Inferred lakes: enclosed coastal water bodies of up to 10 tiles',ice:'Ice tiles',players:'Start records in this map; ordinary game exports let Civ V assign starts',cities:'City-state start records in this map',wonders:'Natural-wonder tiles',issues:'Tiles with supported placement errors',coordinates:'Coordinates appear when zoomed in',other:'Resources with unrecognised category definitions'};
-  for(const [title,items] of groups){const section=el('section','layer-section');section.append(el('h4','layer-group-heading',title));for(const [key,label,icon] of items){const row=el('label','layer-choice'),mark=el('span'),text=el('span','layer-label',label),count=el('span','layer-count'),input=el('input');row.dataset.kind=key;mark.innerHTML=svg(icon);input.type='checkbox';input.id=`layer-${key}`;input.setAttribute('role','switch');input.setAttribute('aria-label',label);input.checked=settings[key];row.title=hints[key]||'Resource deposits on this map';row.append(mark,text,count,input);section.append(row);controls.push({key,input,count,row});input.onchange=()=>{settings[key]=input.checked;renderMap();};}sections.append(section);}
+  for(const [title,items] of groups){
+    const section=el('section','layer-section');
+    section.append(el('h3','layer-group-heading',title));
+    for(const [key,label] of items){
+      const row=el('label','layer-choice'),count=el('span','layer-count'),input=el('input');
+      row.dataset.kind=key;
+      row.title=hints[key]||'Resource deposits on this map';
+      count.id=`layer-${key}-count`;
+      input.type='checkbox';
+      input.id=`layer-${key}`;
+      input.setAttribute('role','switch');
+      input.setAttribute('aria-label',label);
+      input.setAttribute('aria-describedby',count.id);
+      input.checked=settings[key];
+      input.onchange=()=>{settings[key]=input.checked;renderMap();};
+      row.append(el('span','layer-label',label),count,input);
+      section.append(row);
+      controls.push({key,input,count,row});
+    }
+    sections.append(section);
+  }
   const inspector=el('aside','layer-inspector');inspector.hidden=true;inspector.setAttribute('aria-label','Tile details');
   const tilePosition=el('div','tile-position'),tileTitle=el('h4'),tileDetails=el('p'),tileResource=el('p','tile-resource'),tileIssues=el('p','tile-issues');inspector.append(tilePosition,tileTitle,tileDetails,tileResource,tileIssues);document.body.append(inspector);
   const legend=el('aside','layer-legend');legend.hidden=true;legend.setAttribute('aria-label','Map view legend');document.body.append(legend);
@@ -44,16 +78,31 @@
   }
   function position(){
     if(mobileMedia.matches){close();hideInspector();legend.hidden=true;return;}
-    const anchor=trigger.getBoundingClientRect(),sidebar=document.querySelector('.panel').getBoundingClientRect(),save=$('desktop-save').getBoundingClientRect();
-    const width=menu.offsetWidth||parseFloat(getComputedStyle(menu).width)||278;
-    menu.style.left=`${Math.max(12,anchor.right-width)}px`;menu.style.top=`${anchor.bottom+8}px`;menu.style.maxHeight=`${Math.max(100,Math.min(sidebar.bottom,innerHeight-16)-anchor.bottom-8)}px`;
+    const sidebar=document.querySelector('.panel').getBoundingClientRect(),save=$('desktop-save').getBoundingClientRect();
     inspector.style.left=`${Math.max(12,Math.min(sidebar.right+28,innerWidth-258))}px`;inspector.style.bottom=`${innerHeight-save.bottom}px`;
     legend.style.left=`${sidebar.right+28}px`;legend.style.top=`${$('world-title').getBoundingClientRect().bottom+12}px`;legend.style.maxWidth=`${Math.max(180,innerWidth-sidebar.right-160)}px`;
     if(mapView!=='normal')legend.hidden=false;
   }
-  function close(restore=false){menu.hidden=true;trigger.setAttribute('aria-expanded','false');if(restore)trigger.focus();}
-  function open(focus=false){if(mobileMedia.matches)return;getData(shownMap());menu.hidden=false;trigger.setAttribute('aria-expanded','true');position();if(focus)($('menu-layer-map-view')||viewSelect).focus();}
-  trigger.onclick=event=>menu.hidden?open(event.detail===0):close();
+  function setDrawer(open){
+    // Keep the rail's layout boxes in the fit calculation even when covered.
+    shelf.inert=open;
+    trigger.inert=open;
+    trigger.setAttribute('aria-expanded',String(open));
+    menu.inert=!open;
+    menu.hidden=!open;
+  }
+  function close(restore=false){
+    setDrawer(false);
+    if(restore)trigger.focus({preventScroll:true});
+  }
+  function open(){
+    if(mobileMedia.matches)return;
+    getData(shownMap());
+    hideInspector();
+    setDrawer(true);
+    ($('menu-layer-map-view')||viewSelect).focus({preventScroll:true});
+  }
+  trigger.onclick=open;
   function viewChoicesOpen(){return $('menu-layer-map-view')?.getAttribute('aria-expanded')==='true';}
   document.addEventListener('pointerdown',event=>{if(viewChoicesOpen()&&$('setting-options')?.contains(event.target))return;if(!menu.hidden&&!menu.contains(event.target)&&!trigger.contains(event.target))close();});
   document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!menu.hidden&&!viewChoicesOpen()){event.preventDefault();close(true);}},true);
