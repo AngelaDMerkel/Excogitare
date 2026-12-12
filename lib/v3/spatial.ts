@@ -18,3 +18,18 @@ export function noise(x: number, y: number, seed: number) {
   const ix = Math.floor(x), iy = Math.floor(y), sx = x - ix, sy = y - iy, tx = sx * sx * (3 - 2 * sx), ty = sy * sy * (3 - 2 * sy);
   return (at(ix, iy) * (1 - tx) + at(ix + 1, iy) * tx) * (1 - ty) + (at(ix, iy + 1) * (1 - tx) + at(ix + 1, iy + 1) * tx) * ty;
 }
+
+/** Connected sets of hexes, largest first. */
+export function components(graph: number[][], includes: (index: number) => boolean) {
+  const seen = new Uint8Array(graph.length), groups: number[][] = [];
+  for (let i = 0; i < graph.length; i++) {
+    if (seen[i] || !includes(i)) continue;
+    const group = [i];
+    seen[i] = 1;
+    for (const current of group) for (const j of graph[current]) {
+      if (!seen[j] && includes(j)) { seen[j] = 1; group.push(j); }
+    }
+    groups.push(group);
+  }
+  return groups.sort((a, b) => b.length - a.length);
+}

@@ -9,7 +9,7 @@ import { adjacency, clamp, noise } from './spatial.ts';
 import type { V3Request } from './request.ts';
 import type { V3Plan } from './plan.ts';
 export type ClimateEvidence = { source: 'NATIVE' | 'INFERRED'; temperature: number[]; moisture: number[]; changedTiles: number };
-export function developV3Surface(source: Civ5Map, request: V3Request, plan: V3Plan, native?: EngineNarrativeStageSnapshot): { map: Civ5Map; climate: ClimateEvidence } {
+export function developV3Surface(source: Civ5Map, request: V3Request, plan: V3Plan, native?: Pick<EngineNarrativeStageSnapshot, 'temperatures' | 'moistures' | 'reliefValues'>): { map: Civ5Map; climate: ClimateEvidence } {
   let map = { ...source, tiles: source.tiles.map(tile => ({ ...tile })) };
   const seed = deterministicPassSeed(request.seed, 'V3:climate', 1);
   const temperature = map.tiles.map((t, i) => clamp(native?.temperatures?.[i] ?? (1 - Math.abs((Math.floor(i / map.width) + .5) / map.height * 2 - 1)) * .85 - t.elevation * .08));
@@ -38,11 +38,11 @@ export function developV3Surface(source: Civ5Map, request: V3Request, plan: V3Pl
       const regional = noise(x / 9, y / 9, seed) - .5;
       temperature[i] = clamp(temperature[i] + thermalShift + regional * .12 * variety);
       moisture[i] = clamp(.52 + (moisture[i] - .52) * variety + regional * .3 * variety - harshness * .14);
-      if (plan.isolationMechanism === 'DRY_INTERIOR') {
+      if (plan.environment === 'AUTO' && plan.isolationMechanism === 'DRY_INTERIOR') {
         const interior = 1 - Math.abs(x / Math.max(1, map.width - 1) - .5) * 2;
         moisture[i] = clamp(moisture[i] - Math.max(0, interior - .3) * isolation * .75);
       }
-      if (isWaterTerrain(map, tile)) { tile.terrain = terrain(coastDistance[i] <= coastWidth ? 'COAST' : 'OCEAN'); tile.elevation = 0; tile.feature = temperature[i] < .13 && ice >= 0 ? ice : 255; continue; }
+      if (isWaterTerrain(map, tile)) { tile.terrain = terrain(coastDistance[i] <= coastWidth ? 'COAST' : 'OCEAN'); tile.elevation = 0; tile.feature = plan.environment === 'AUTO' && temperature[i] < .13 && ice >= 0 ? ice : 255; continue; }
       const t = temperature[i], m = moisture[i];
       tile.terrain = terrain(t < .12 ? 'SNOW' : t < .27 ? 'TUNDRA' : m < .24 && t > .38 ? 'DESERT' : m > .5 ? 'GRASS' : 'PLAINS');
       if (tile.terrain < 0) throw new Error('The engine omitted a required terrain definition.');

@@ -15,7 +15,7 @@ export function placeV3Starts(source: Civ5Map, request: V3Request, plan: V3Plan)
   if (request.mode === 'ADVANCED') return { ...source, startLocations: source.startLocations.map(start => ({ ...start })) };
   const map = { ...source, startLocations: [] as Civ5StartLocation[] }, graph = adjacency(map), options = generationOptionsFromRecipe(plan.recipe);
   const random = randomStream(request.seed, 'starts'), selected: number[] = [];
-  const passable = map.tiles.flatMap((tile, i) => isPassableLand(map, tile) && tile.wonder === 255 ? [i] : []);
+  const passable = map.tiles.flatMap((tile, i) => isPassableLand(map, tile) && tile.wonder === 255 && map.features[tile.feature] !== 'FEATURE_OASIS' ? [i] : []);
   const openingCache = new Map<number, number>();
   const quality = (i: number) => { if (!openingCache.has(i)) openingCache.set(i, reachable(map, graph, i, 3).reduce((score, j) => score + (/GRASS|PLAINS/.test(map.terrains[map.tiles[j].terrain]) ? 1.4 : .7), 0)); return openingCache.get(i)!; };
   const originalMajors = source.startLocations.filter(s => !s.cityState);
@@ -27,7 +27,10 @@ export function placeV3Starts(source: Civ5Map, request: V3Request, plan: V3Plan)
     const anchor = targets[player].y * map.width + targets[player].x;
     const candidates = passable.filter(i => selected.every(other => distance(map, i, other) >= 7));
     candidates.sort((a, b) => distance(map, a, anchor) - distance(map, b, anchor) || a - b);
-    const shortlist = candidates.slice(0, shortlistLength);
+    // Offshore islets near an anchor may all be too small. Search outward
+    // for the first viable region before scoring its neighbouring sites.
+    const first = plan.environment === 'AUTO' ? 0 : candidates.findIndex(i => reachable(map, graph, i, 3).length >= plan.minimumOpeningLand);
+    const shortlist = candidates.slice(first, first + shortlistLength);
     const cost = (i: number) => Math.abs(quality(i) - sharedQuality) * 2 + distance(map, i, anchor) * .35;
     shortlist.sort((a, b) => cost(a) - cost(b) || a - b);
     const best = shortlist.find(i => reachable(map, graph, i, 3).length >= plan.minimumOpeningLand);
@@ -49,6 +52,12 @@ export function placeV3Starts(source: Civ5Map, request: V3Request, plan: V3Plan)
 export type BalanceChanges = { changedTiles: number; normalizedTiles: number; frontierPlacements: number; normalized: boolean; targets: Record<string, number> };
 export function balanceV3Content(source: Civ5Map, request: V3Request, plan: V3Plan): { map: Civ5Map; changes: BalanceChanges } {
   const options = generationOptionsFromRecipe(plan.recipe), map = regenerateMapContent(source, options, 1);
+  if (plan.environment === 'DESERT') {
+    for (const tile of map.tiles) if (map.features[tile.feature] === 'FEATURE_OASIS') {
+      tile.resource = 255; tile.resourceAmount = 0; tile.improvement = undefined;
+    }
+  }
+  const available = (i: number) => map.features[map.tiles[i].feature] !== 'FEATURE_OASIS';
   const normalize = request.mode === 'STANDARD';
   const areas = openingAreas(map), origins = new Set(map.startLocations.map(s => s.y * map.width + s.x));
   let frontierPlacements = 0;
@@ -58,7 +67,7 @@ export function balanceV3Content(source: Civ5Map, request: V3Request, plan: V3Pl
     for (const deposit of deposits) { map.tiles[deposit.original].resource = 255; map.tiles[deposit.original].resourceAmount = 0; }
     const shared = (i: number) => { const distances = starts.map(start => distance(map, start, i)).sort((a, b) => a - b); return 1 - (distances[1] - distances[0]) / Math.max(1, distances[0] + distances[1]); };
     const desired = .35 + plan.competition * .65, tie = randomStream(request.seed, 'frontiers');
-    const sites = map.tiles.flatMap((tile, i) => !protectedTiles.has(i) && !origins.has(i) && isPassableLand(map, tile) && tile.wonder === 255 && tile.resource === 255 ? [{ i, cost: Math.abs(shared(i) - desired) + tie() * .03 }] : []).sort((a, b) => a.cost - b.cost || a.i - b.i);
+    const sites = map.tiles.flatMap((tile, i) => !protectedTiles.has(i) && !origins.has(i) && available(i) && isPassableLand(map, tile) && tile.wonder === 255 && tile.resource === 255 ? [{ i, cost: Math.abs(shared(i) - desired) + tie() * .03 }] : []).sort((a, b) => a.cost - b.cost || a.i - b.i);
     for (const deposit of deposits) { const spot = sites.find(({ i }) => map.tiles[i].resource === 255 && resourcePlacementVerdict(map, { ...map.tiles[i], resource: deposit.resource }).valid); if (!spot) throw new Error('The resource frontier could not retain every deposit.'); map.tiles[spot.i].resource = deposit.resource; map.tiles[spot.i].resourceAmount = deposit.amount; frontierPlacements += Number(spot.i !== deposit.original); }
   }
   const beforeNormalization = map.tiles.map(tile => [tile.resource, tile.resourceAmount]);
@@ -72,7 +81,7 @@ export function balanceV3Content(source: Civ5Map, request: V3Request, plan: V3Pl
       for (const group of ['bonus', 'luxury', 'earlyStrategic']) {
         const choices = map.resources.flatMap((name, i) => resourceGroup(name) === group && !/FISH|PEARL|WHALE|CRAB/.test(name) ? [i] : []);
         for (let count = 0; count < targets[group]; count++) {
-          const candidates = area.filter(i => !origins.has(i) && map.tiles[i].wonder === 255 && map.tiles[i].resource === 255).map(i => ({ i, order: random() })).sort((a, b) => a.order - b.order);
+          const candidates = area.filter(i => !origins.has(i) && available(i) && map.tiles[i].wonder === 255 && map.tiles[i].resource === 255).map(i => ({ i, order: random() })).sort((a, b) => a.order - b.order);
           const offset = Math.floor(random() * choices.length);
           const resources = group === 'earlyStrategic' ? [map.resources.indexOf(count % 2 ? 'RESOURCE_HORSE' : 'RESOURCE_IRON')] : [...choices.slice(offset), ...choices.slice(0, offset)];
           let placed = false;

@@ -11,9 +11,10 @@ export const STANDARD_CHOICES = {
   mountains: ['NONE', 'FEW', 'MODERATE', 'MANY', 'EXTREME'], challenge: ['GENTLE', 'MODERATE', 'DEMANDING', 'HARSH'],
   regionalVariety: ['UNIFORM', 'SUBTLE', 'VARIED', 'DRAMATIC'], competition: ['LOW', 'MODERATE', 'HIGH', 'INTENSE'],
   climate: ['COLD', 'COOL', 'TEMPERATE', 'WARM', 'HOT'],
+  environment: ['AUTO', 'DESERT', 'CALDERA', 'AEGEAN', 'STRAIT'],
 } as const;
 export type StandardParameters = { [K in keyof typeof STANDARD_CHOICES]: (typeof STANDARD_CHOICES)[K][number] };
-export const STANDARD_DEFAULTS: StandardParameters = { players: 4, size: 'STANDARD', geometry: 'STANDARD', mobility: 'MODERATE', isolation: 'MODERATE', water: 'MODERATE', mountains: 'MODERATE', challenge: 'MODERATE', regionalVariety: 'VARIED', competition: 'MODERATE', climate: 'TEMPERATE' };
+export const STANDARD_DEFAULTS: StandardParameters = { players: 4, size: 'STANDARD', geometry: 'STANDARD', mobility: 'MODERATE', isolation: 'MODERATE', water: 'MODERATE', mountains: 'MODERATE', challenge: 'MODERATE', regionalVariety: 'VARIED', competition: 'MODERATE', climate: 'TEMPERATE', environment: 'AUTO' };
 export type V3Request = { mode: 'STANDARD'; seed: string; parameters: StandardParameters } | { mode: 'ADVANCED'; seed: string; options: Partial<MapGenerationOptions>; recipe: Partial<Pick<GenerationRecipe, 'scale' | 'archetype' | 'archetypeIntensity' | 'effort'>> };
 export function randomStream(seed: string, stage: string) {
   let state = deterministicPassSeed(seed, `V3:${stage}`, 1);
@@ -42,9 +43,15 @@ export function normalizeV3Request(input: unknown, suppliedSeed?: string): V3Req
   if (!seed || seed.length > 160) throw new Error('A seed of 1–160 characters is required.');
   if (raw.mode === 'RANDOMISE') {
     const random = randomStream(seed, 'randomise'), parameters = { ...STANDARD_DEFAULTS };
-    for (const key of Object.keys(STANDARD_CHOICES) as (keyof StandardParameters)[]) (parameters as Record<string, unknown>)[key] = choose((key === 'size' ? V3_RANDOM_SIZES : key === 'geometry' ? V3_RANDOM_GEOMETRIES : STANDARD_CHOICES[key]) as readonly unknown[], random);
+    for (const key of Object.keys(STANDARD_CHOICES) as (keyof StandardParameters)[]) if (key !== 'environment') (parameters as Record<string, unknown>)[key] = choose((key === 'size' ? V3_RANDOM_SIZES : key === 'geometry' ? V3_RANDOM_GEOMETRIES : STANDARD_CHOICES[key]) as readonly unknown[], random);
     if (raw.fullSizeRange !== undefined && typeof raw.fullSizeRange !== 'boolean') throw new Error('The random size policy must be enabled or disabled.');
     if (!raw.fullSizeRange) parameters.size = choose(['TINY', 'SMALL', 'STANDARD'] as const, random);
+    // Avoid oversubscribing a very small rim with eight settlements and their minors.
+    if (random() < .4) {
+      const choices = STANDARD_CHOICES.environment.filter(value => value !== 'AUTO' &&
+        (value !== 'CALDERA' || (parameters.players <= 4 && ['STANDARD', 'SQUARE'].includes(parameters.geometry))));
+      parameters.environment = choose(choices, random);
+    }
     return { mode: 'STANDARD', seed, parameters };
   }
   if (raw.mode === 'STANDARD') {

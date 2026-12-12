@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { parseCiv5Map, serializeCiv5Map } from '../lib/civ5-map.ts';
+import { isWaterTerrain } from '../lib/civ5-rules.ts';
+import { generateV3 } from '../lib/v3/generate.ts';
+import { normalizeV3Request, STANDARD_CHOICES } from '../lib/v3/request.ts';
+import { adjacency, components, distance } from '../lib/v3/spatial.ts';
+import { inspectEnvironment } from '../lib/v3/environments.ts';
+
+const world = (environment: string, parameters = {}, seed = 'Drowned') =>
+  generateV3({ mode: 'STANDARD', parameters: { size: 'TINY', environment, ...parameters } }, seed);
+
+test('Standard landscapes replay, change with the seed and survive binary export', () => {
+  for (const environment of STANDARD_CHOICES.environment.slice(1)) {
+    const result = world(environment), { map, provenance } = result;
+    assert.deepEqual(world(environment), result);
+    assert.notDeepEqual(world(environment, {}, 'Second').map.tiles.map(t => [t.elevation, t.terrain]), map.tiles.map(t => [t.elevation, t.terrain]));
+    assert.ok(provenance.assessment.geography);
+    assert.ok(provenance.assessment.starts.every(s => s.earlyStrategicUnits === 4 && s.bonus === 2 && s.luxury === 1));
+    const parsed = parseCiv5Map(serializeCiv5Map(map), 'world.Civ5Map');
+    assert.deepEqual(inspectEnvironment(parsed, environment), { detail: provenance.assessment.geography, errors: [] });
+    assert.equal(parsed.startLocations.length, 0);
+    assert.equal(parsed.description, map.description);
+  }
+  assert.throws(() => world('CALDERA', { geometry: 'STRING' }), /rim/);
+  assert.throws(() => world('OTHER'), /environment/);
+  const seen = new Set();
+  for (let i = 0; i < 200; i++) {
+    const request = normalizeV3Request({ mode: 'RANDOMISE' }, String(i));
+    if (request.mode === 'STANDARD') seen.add(request.parameters.environment);
+  }
+  assert.deepEqual(seen, new Set(STANDARD_CHOICES.environment));
+});
+
+test('Water sets desert spring frequency. Pockets have one or two tiles and shelter', () => {
+  const counts = ['MINIMAL', 'OCEANIC'].map(water => {
+    const { map } = world('DESERT', { water, mountains: 'MANY' });
+    const graph = adjacency(map);
+    assert.ok(map.tiles.every(t => !t.river && map.terrains[t.terrain] === 'TERRAIN_DESERT'));
+    const pockets = components(graph, i => map.features[map.tiles[i].feature] === 'FEATURE_OASIS');
+    assert.ok(pockets.length >= 2);
+    for (const group of pockets) {
+      assert.ok(group.length <= 2);
+      assert.ok(group.some(i => graph[i].filter(j => map.tiles[j].elevation > 0).length >= 2));
+      assert.ok(group.every(i => map.tiles[i].resource === 255 && !map.tiles[i].elevation));
+      for (const other of pockets) if (group !== other) assert.ok(distance(map, group[0], other[0]) >= 5);
+    }
+    return pockets.length;
+  });
+  assert.ok(counts[1] > counts[0] * 2);
+});
+
+test('An impact rim separates the inner sea from the ocean. A broken rim fails assessment', () => {
+  const { map, provenance } = world('CALDERA', { geometry: 'SQUARE', water: 'HIGH' });
+  assert.ok(provenance.assessment.waterPercent >= 79);
+  const seas = components(adjacency(map), i => isWaterTerrain(map, map.tiles[i]));
+  assert.ok(seas[1].length > map.tiles.length * .15);
+  for (let i = Math.floor(map.height / 2) * map.width; i < Math.floor(map.height / 2) * map.width + map.width; i++) map.tiles[i].terrain = 1;
+  assert.ok(inspectEnvironment(map, 'CALDERA').errors.length);
+});
+
+test('Isolation narrows the crossing. Blocking the route rejects the resulting strait', () => {
+  const open = world('STRAIT', { isolation: 'LOW' });
+  const { map, provenance } = world('STRAIT', { isolation: 'HIGH' });
+  assert.match(open.provenance.assessment.geography!, /3-hex/);
+  assert.match(provenance.assessment.geography!, /1-hex/);
+  const row = Math.floor(map.height / 2) * map.width;
+  for (let i = row; i < row + map.width; i++) map.tiles[i].terrain = 2;
+  assert.ok(inspectEnvironment(map, 'STRAIT').errors.length);
+});

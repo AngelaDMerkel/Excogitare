@@ -1,3 +1,4 @@
+import { shapeEnvironment, finishEnvironment } from './environments.ts';
 import { V3_DIMENSION_WARNING } from './dimensions.ts';
 import type { Civ5Map } from '../civ5-map.ts';
 import type { EngineNarrativeStageSnapshot } from '../engine-narrative-diagnostics.ts';
@@ -28,9 +29,15 @@ export function generateV3(input: unknown, seed?: string, control: V3Control = {
       const recipe = { ...plan.recipe, settings: { ...plan.recipe.settings, seed: candidateSeed } };
       let native: EngineNarrativeStageSnapshot | undefined;
       notify('GEOGRAPHY', 'Shaping land and water', candidate);
-      const foundation = generateMapFoundation(recipe, () => { if (control.isCancelled?.()) throw new GenerationCancelledError(); }, { fieldConstruction: 'BRANCHING', coordinateSpace: 'HEX', constraints: homelandConstraints(plan), onEngineNarrativeStage: stage => { if (stage.reliefValues && (stage.stage === 'RAW_NATIVE' || stage.stage === 'NARRATIVE_REALIZED')) native = stage; } });
+      const environment = plan.environment === 'AUTO' ? undefined : shapeEnvironment(plan, candidateSeed);
+      const foundation = environment?.map ?? generateMapFoundation(recipe, () => { if (control.isCancelled?.()) throw new GenerationCancelledError(); }, { fieldConstruction: 'BRANCHING', coordinateSpace: 'HEX', constraints: homelandConstraints(plan), onEngineNarrativeStage: stage => { if (stage.reliefValues && (stage.stage === 'RAW_NATIVE' || stage.stage === 'NARRATIVE_REALIZED')) native = stage; } });
       notify('CLIMATE', 'Developing climate and terrain', candidate);
-      const surfaced = developV3Surface(foundation, request, plan, native);
+      const surfaced = developV3Surface(foundation, request, plan, environment?.fields ?? native);
+      if (environment && request.mode === 'STANDARD') {
+        finishEnvironment(surfaced.map, surfaced.climate, request.parameters, environment.fields.reliefValues, candidateSeed);
+        surfaced.climate.changedTiles = surfaced.map.tiles.filter((t, i) =>
+          t.terrain !== foundation.tiles[i].terrain || t.feature !== foundation.tiles[i].feature || t.elevation !== foundation.tiles[i].elevation).length;
+      }
       notify('STARTS', 'Finding starting regions', candidate);
       const started = placeV3Starts(surfaced.map, request, plan);
       notify('BALANCE', 'Balancing opening resources', candidate);
@@ -41,7 +48,7 @@ export function generateV3(input: unknown, seed?: string, control: V3Control = {
       const map = balanced.map, names = randomStream(request.seed, 'name');
       const prefix = choose(['Aster', 'Sable', 'Veyra', 'Harrow', 'Orin', 'Greywater', 'Namar', 'Eldren'], names);
       map.name = `${prefix} ${assessment.waterPercent > 65 ? 'Shores' : assessment.coldLandPercent > 45 ? 'Marches' : assessment.mountainPercent > 22 ? 'Highlands' : 'Reach'}`;
-      map.description = `${plan.premise}. Seed ${request.seed}. ${assessment.warnings.join(' ')} Civ V assigns starts when this ordinary map is loaded.`.trim();
+      map.description = `${plan.premise}. Seed ${request.seed}. ${assessment.geography ? assessment.geography + '. ' : ''}${assessment.warnings.join(' ')} Civ V assigns starts when this ordinary map is loaded.`.trim();
       map.recipe = recipe;
       map.structure = markGenerationStructureStale(map.structure, 'Legacy narrative evidence is superseded by the independent V3 final-map assessment.', ['RELIEF', 'CLIMATE', 'STARTS', 'CONTENT']);
       const passSeeds = Object.fromEntries(['plan', 'homelands', 'climate', 'starts', 'frontiers', 'balance', 'name'].map(pass => [pass, deterministicPassSeed(request.seed, `V3:${pass}`, 1)]));
