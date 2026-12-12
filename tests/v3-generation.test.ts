@@ -11,6 +11,22 @@ import { featurePlacementVerdict, resourcePlacementVerdict, wonderPlacementVerdi
 const standard = (parameters = {}, seed = 'v3-sweep') => generateV3({ mode: 'STANDARD', parameters: { size: 'TINY', players: 4, ...parameters } }, seed);
 const variance = (values: number[]) => { const mean = values.reduce((a, b) => a + b, 0) / values.length; return values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length; };
 
+test('Randomise keeps pinned choices and the seeded draws for all other fields', () => {
+  const request = { mode: 'RANDOMISE', fullSizeRange: true };
+  const plain = normalizeV3Request(request, 'pin');
+  assert.ok(plain.mode === 'STANDARD');
+  const pinned = { players: 6, size: 'COLOSSAL', geometry: 'RIBBON', water: 'LOW' };
+  assert.deepEqual(normalizeV3Request({ ...request, pinned }, 'pin'), { ...plain, parameters: { ...plain.parameters, ...pinned } });
+  assert.deepEqual(normalizeV3Request({ ...request, pinned: {} }, 'pin'), plain);
+  for (const invalid of [{ players: '4' }, { size: 'INVALID' }, { unknown: 2 }, [], null]) {
+    assert.throws(() => normalizeV3Request({ ...request, pinned: invalid }, 'pin'));
+  }
+  const all = { ...STANDARD_DEFAULTS, size: 'TINY', players: 2 };
+  const result = generateV3({ ...request, pinned: all }, 'repeat');
+  assert.deepEqual(result.provenance.request, { mode: 'STANDARD', seed: 'repeat', parameters: all });
+  assert.equal(generationInputHash(result), generationInputHash(generateV3(result.provenance.request)));
+});
+
 test('V3 rejects malformed controls and isolates Standard and Advanced drafts', () => {
   assert.throws(() => normalizeV3Request({ mode: 'STANDARD', seed: 42 }), /text seed/);
   assert.throws(() => normalizeV3Request({ mode: 'STANDARD', parameters: { water: 'INVALID' } }, 'seed'), /water/);
