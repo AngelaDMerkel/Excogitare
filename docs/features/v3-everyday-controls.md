@@ -20,4 +20,8 @@ Refine selection checks passed. Hover uses a pointer-transparent canvas and the 
 
 Generation checks passed. The 14 generation tests include validation, seeded equivalence, full pinning and replay. A Chrome check pinned Players and Size, ran the worker with R, switched editors, reused settings, undid reuse, cancelled a roll and cleared pins. The sidebar kept its bounds. Inspected 1300×850 and 915×585. V3 packaging and scoped lint passed.
 
-In progress. Review the register and final diff against these criteria after browser checks.
+## Verification
+
+Verified against the committed application through `a888a98`. All 335 TypeScript domain tests, five map-fit tests, 24 rendered tests, seven disposable IndexedDB checks, repository lint and type checking passed. Production and Pages builds passed, including the export verifier. All 24 packaged script and stylesheet references match the browser-tested assets. A Node 24 Alpine image served the V3 page and generation worker and passed all rendered tests. The production build and type checks used a temporary export of the committed tree, preserving the unrelated local deletion of the hosting configuration.
+
+Reviewed the implementation and register against these workflows. The guide shows [pinned generation](../images/v3-generate.jpg), a [38-tile woodland preview](../images/v3-region-preview.png) and the [resulting 19-tile edit](../images/v3-revision-history.png). Verified three consecutive rolls with Players and Size pinned, the prior corner-mark study, and mobile action visibility. Temporary pins and history visibility reset on reload. Bookmarks remain local and persistent. No map file schema, storage migration, repair policy or post-edit assessment change.

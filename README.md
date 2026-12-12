@@ -4,7 +4,7 @@ Generate and refine **Civilization V maps** in your browser. Start with a random
 
 Generation and editing run locally in your browser. No account is required.
 
-![Generate workspace with eleven Standard controls, a generated world and snapshot history](docs/images/v3-generate.jpg)
+![Generate with Players and Size pinned, Randomise remaining and the history filter](docs/images/v3-generate.jpg)
 
 *Generate a world, make small changes in Refine, and save the result as a `.Civ5Map`.*
 
@@ -58,9 +58,9 @@ Work on the current map or choose **Import** to open a `.Civ5Map`. You can also 
 
 ### Local refinement
 
-![Refine controls with a connected woodland region selected for thinning](docs/images/v3-refine-controls.png)
+![Hovering over a 38-tile woodland region before selecting it](docs/images/v3-region-preview.png)
 
-*The outlined region is the target. Its tile count appears beside Local refinement.*
+*The outline previews 38 connected woodland tiles. Click to select them and see the count beside Local refinement.*
 
 Choose **Select by**:
 
@@ -110,7 +110,7 @@ Hover over the map for tile details and resource quantities; the popup disappear
 
 After changing a switch or map view, **Reset layers** restores the default display. Close Layers with its button, **Escape**, or a click outside the menu. Display controls do not change the saved map.
 
-![Navy corners mark the selected history thumbnail; gold marks a bookmarked snapshot](docs/images/v3-history-selection.png)
+![Snapshot 5 shows 19 tiles changed by Thin woodland. Gold marks a bookmarked snapshot.](docs/images/v3-revision-history.png)
 
 History stores up to **100 snapshots**, newest first. Choose **All**, **Bookmarked** or **Hidden** below Layers without changing the current map. Each new session starts with All. Navy corners mark the selected snapshot. Click a thumbnail to restore it. Hover or focus it to identify a revision and reveal its actions.
 
