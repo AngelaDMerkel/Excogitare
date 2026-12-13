@@ -29,3 +29,40 @@ test('Climate regions are contiguous, seeded and bounded by actual shorelines', 
   const variation = (r: typeof a) => r.provinces.reduce((sum, p) => sum + Math.abs(p.moisture - .5), 0);
   assert.ok(variation(a) > variation(b) * 3);
 });
+
+test('Contact distinguishes land neighbours, coast, deep water and blocked seas, including wrap', async () => {
+  const { contactNetwork } = await import('../lib/v3/contact.ts');
+  const m = fixture(36, 10);
+  m.startLocations = [2, 8, 15, 24, 32].map((x, player) => ({ x, y:4, player, team:player, playable:true, cityState:false, civilization:'', leader:'' }));
+  for (const [i,t] of m.tiles.entries()) {
+    const x = i % m.width;
+    if (x === 11 || x === 28) t.terrain = 1;
+    if (x === 20) t.terrain = 0;
+    if (x === 28) t.feature = 3;
+  }
+  const a = contactNetwork(m);
+  assert.deepEqual(a.groups,[2,1,1,1]);
+  assert.deepEqual(a.openings[0],{land:1,coast:1,ocean:1,unreachable:1});
+  assert.equal(a.openings[4].unreachable,4);
+  m.wraps = true;
+  assert.deepEqual(contactNetwork(m).groups,[3,1,1]);
+  m.startLocations = [];
+  assert.deepEqual(contactNetwork(m),{groups:[],openings:[]});
+});
+
+test('Starts follow a viable grouping while protecting the same coastline and opening budget', async () => {
+  const { placeV3Starts } = await import('../lib/v3/balance.ts');
+  const { contactNetwork } = await import('../lib/v3/contact.ts');
+  const { normalizeV3Request } = await import('../lib/v3/request.ts');
+  const { compileV3Plan } = await import('../lib/v3/plan.ts');
+  const map = fixture(56,36);
+  map.tiles.forEach((t,i) => { if ([26,27,28].includes(i % 56)) t.terrain = 0; });
+  const request = normalizeV3Request({mode:'STANDARD', parameters:{size:'TINY'}},'contact-patterns');
+  const plan = compileV3Plan(request);
+  for (const [contact, target] of [['BLOCS',[2,2]], ['FRONTIER',[3,1]], ['SHARED',[4]]] as const) {
+    const result = placeV3Starts(map,request,{...plan,contact});
+    assert.deepEqual(contactNetwork(result).groups,target);
+    assert.equal(result.tiles,map.tiles);
+    assert.equal(result.startLocations.length,8);
+  }
+});

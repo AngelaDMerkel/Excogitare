@@ -1,3 +1,4 @@
+import type { ContactPlan } from './contact.ts';
 import { narrativeProfile } from '../narrative-map-types.ts';
 import { DEFAULT_GENERATION_OPTIONS, MAP_PRESETS, resolveMapDimensions, type MapGenerationOptions, type MapPresetId } from '../map-generator.ts';
 import { generationRecipeFromOptions, type GenerationRecipe } from '../generation-recipe.ts';
@@ -6,10 +7,10 @@ import { advancedRecipe, choose, randomStream, type V3Request, type StandardPara
 import { deterministicPassSeed } from '../generation-pass-graph.ts';
 import { noise } from './spatial.ts';
 import { HEX_ROW_HEIGHT } from '../generation-space.ts';
-export type V3Plan = { asymmetric: boolean; version: 1; seed: string; premise: string; isolationMechanism: 'OPEN' | 'OCEAN' | 'PASSES' | 'DRY_INTERIOR'; recipe: GenerationRecipe; homelands: { x: number; y: number }[]; minimumOpeningLand: number; resourceFloor: number; competition: number; isolationStrength: number };
+export type V3Plan = { contact: ContactPlan; asymmetric: boolean; version: 1; seed: string; premise: string; isolationMechanism: 'OPEN' | 'OCEAN' | 'PASSES' | 'DRY_INTERIOR'; recipe: GenerationRecipe; homelands: { x: number; y: number }[]; minimumOpeningLand: number; resourceFloor: number; competition: number; isolationStrength: number };
 // A continuous affinity keeps neighbouring settings related, with a
 // repeatable weighted choice among every compatible native model.
-function selectFoundation(p: StandardParameters, seed: string, water: number, peaks: number, competition: number, exclude: Set<MapPresetId>) {
+function selectFoundation(p: StandardParameters, seed: string, water: number, peaks: number, competition: number, contact: ContactPlan, exclude: Set<MapPresetId>) {
   const random = randomStream(seed, 'foundation');
   const affinity = (preset: MapPresetId) => {
     switch (preset) {
@@ -35,7 +36,13 @@ function selectFoundation(p: StandardParameters, seed: string, water: number, pe
     const excess = Math.max(0, low - water, water - high);
     const fit = excess > 7 ? 0 : Math.exp(-mismatch / 16 - excess / 4 - Math.abs(envelope.preferredMountains - peaks) / 16);
     const strategic = preset.engine === 'POLIS' ? .3 + competition * 2.7 : 1;
-    return { preset, weight: affinity(preset.id) * fit * strategic };
+    const fragmented = ['CONTINENTS','EARTHSEA','TECTONIC_CONTINENTS','RIFT_REALMS','RIFTWORLD','MYTHIC_REGIONS','DYNAMIC_EARTH','WILD_REGIONS'].includes(preset.id);
+    const island = ['SHATTERED_ARCHIPELAGO','ISLAND_ARC_EARTH','ARCHIPELAGO','THALASSIC_LEAGUE'].includes(preset.id);
+    let preference = 1;
+    if (contact === 'BLOCS' || contact === 'FRONTIER') preference = fragmented ? 4 : island ? 1.5 : .58;
+    if (contact === 'SCATTERED') preference = island ? 6 : fragmented ? 2 : .35;
+    if (contact === 'SHARED') preference = island ? .25 : fragmented ? .7 : 1.4;
+    return { preset, weight: affinity(preset.id) * fit * strategic * preference };
   }).filter(item => item.weight > 0);
   if (!weighted.length) throw new Error('No remaining model fits the requested sea level and population.');
   let target = random() * weighted.reduce((sum, item) => sum + item.weight, 0);
@@ -43,7 +50,7 @@ function selectFoundation(p: StandardParameters, seed: string, water: number, pe
 }
 
 export function compileV3Plan(request: V3Request, exclude = new Set<MapPresetId>()): V3Plan {
-  if (request.mode === 'ADVANCED') { const recipe = advancedRecipe(request); return { version: 1, asymmetric: false, seed: request.seed, premise: MAP_PRESETS.find(p => p.id === recipe.mapType)!.label, isolationMechanism: recipe.settings.waterPercent > 60 ? 'OCEAN' : 'OPEN', recipe, homelands: [], minimumOpeningLand: 7, resourceFloor: 1, competition: .5, isolationStrength: .5 }; }
+  if (request.mode === 'ADVANCED') { const recipe = advancedRecipe(request); return { version: 1, contact: 'NATIVE', asymmetric: false, seed: request.seed, premise: MAP_PRESETS.find(p => p.id === recipe.mapType)!.label, isolationMechanism: recipe.settings.waterPercent > 60 ? 'OCEAN' : 'OPEN', recipe, homelands: [], minimumOpeningLand: 7, resourceFloor: 1, competition: .5, isolationStrength: .5 }; }
   const p = request.parameters, random = randomStream(request.seed, 'plan');
   const waterLevel = ['MINIMAL', 'LOW', 'MODERATE', 'HIGH', 'OCEANIC'].indexOf(p.water);
   // Relative controls span a band. Native topology and the seed decide the
@@ -54,7 +61,13 @@ export function compileV3Plan(request: V3Request, exclude = new Set<MapPresetId>
   const isolation = ['OPEN', 'LOW', 'MODERATE', 'HIGH', 'EXTREME'].indexOf(p.isolation) / 4;
   const competition = ['LOW', 'MODERATE', 'HIGH', 'INTENSE'].indexOf(p.competition) / 3;
   const mechanism = isolation < .4 ? 'OPEN' : water >= 60 ? 'OCEAN' : mountains >= 20 ? 'PASSES' : 'DRY_INTERIOR';
-  const preset = selectFoundation(p, request.seed, water, mountains, competition, exclude);
+  const contactRoll = randomStream(request.seed, 'contact')();
+  const separation = (isolation - .5) * .48 + (water - 48) / 140 - (competition - .33) * .25;
+  const preference = contactRoll + separation;
+  const contact: ContactPlan = p.players < 3 || water < 20 ? 'NATIVE' :
+    preference < .26 ? 'SHARED' : preference < .48 ? 'NATIVE' :
+    preference < .7 && p.players >= 4 ? 'BLOCS' : preference < .94 ? 'FRONTIER' : 'SCATTERED';
+  const preset = selectFoundation(p, request.seed, water, mountains, competition, contact, exclude);
   const abundance = p.challenge === 'GENTLE' ? 'ABUNDANT' : p.challenge === 'HARSH' ? 'SCARCE' : 'STANDARD';
   const options: MapGenerationOptions = { ...DEFAULT_GENERATION_OPTIONS, engine: preset.engine, preset: preset.id, seed: request.seed, size: p.size, geometry: p.geometry, players: p.players, cityStates: p.players, style: 'REALISTIC', wrapType: 'NONE', waterPercent: water, mountainPercent: mountains, climate: ['COLD', 'COOL'].includes(p.climate) ? 'COOL' : ['WARM', 'HOT'].includes(p.climate) ? 'HOT' : 'TEMPERATE', rainfall: mechanism === 'DRY_INTERIOR' && isolation > .6 ? 'ARID' : choose(['NORMAL', 'WET'] as const, random), climateRealism: true, regionClimateLogic: 'ORDERED', regionContrast: p.regionalVariety === 'DRAMATIC' ? 'EXTREME' : p.regionalVariety === 'UNIFORM' ? 'BLENDED' : 'VARIED', granularity: p.regionalVariety === 'DRAMATIC' ? 'VERY_HIGH' : p.regionalVariety === 'UNIFORM' ? 'LOW' : 'FAIR', bonusAbundance: abundance, strategicAbundance: abundance, luxuryAbundance: abundance, balance: 'STANDARD', startQuality: 'STANDARD', strategicBalance: false, polisExpansionPressure: competition > .6 ? 'IMMEDIATE' : competition < .2 ? 'RELAXED' : 'STANDARD', polisContestedResourcePercent: Math.round(15 + competition * 65), polisChokepointDensity: Math.round(isolation * 80), polisSymmetry: 'EQUIVALENT', wonderCount: Math.max(2, Math.round(p.players / 2)), dominantTerrains: [] };
   if (p.regionalVariety === 'DRAMATIC') {
@@ -73,7 +86,7 @@ export function compileV3Plan(request: V3Request, exclude = new Set<MapPresetId>
     const distance = (point: { x: number; y: number }) => homelands.length ? Math.min(...homelands.map(other => Math.hypot(point.x - other.x, (point.y - other.y) * HEX_ROW_HEIGHT))) : 1;
     candidates.sort((a, b) => distance(b) - distance(a)); homelands.push(candidates[0]);
   }
-  return { version: 1, asymmetric: p.openings === 'ASYMMETRIC', seed: request.seed, premise: preset.label, isolationMechanism: mechanism, recipe: generationRecipeFromOptions(options), homelands, minimumOpeningLand: p.challenge === 'GENTLE' ? 15 : 12, resourceFloor: p.challenge === 'GENTLE' ? 3 : p.challenge === 'HARSH' ? 1 : 2, competition, isolationStrength: isolation };
+  return { version: 1, contact, asymmetric: p.openings === 'ASYMMETRIC', seed: request.seed, premise: preset.label, isolationMechanism: mechanism, recipe: generationRecipeFromOptions(options), homelands, minimumOpeningLand: p.challenge === 'GENTLE' ? 15 : 12, resourceFloor: p.challenge === 'GENTLE' ? 3 : p.challenge === 'HARSH' ? 1 : 2, competition, isolationStrength: isolation };
 }
 export function homelandConstraints(plan: V3Plan): GenerationConstraintPayload | undefined {
   if (!plan.homelands.length) return undefined;

@@ -7,6 +7,8 @@ import type { Civ5Map, Civ5StartLocation } from '../civ5-map.ts';
 import { isPassableLand, resourcePlacementVerdict, isWaterTerrain } from '../civ5-rules.ts';
 import { generationOptionsFromRecipe } from '../generation-recipe.ts';
 import { regenerateMapContent, enforceGeneratedPlacementLegality } from '../map-generator.ts';
+import { landRegions, preferredGroups } from './contact.ts';
+import { analyseMapLayers } from './map-layers.ts';
 import { adjacency, distance, reachable } from './spatial.ts';
 import { randomStream, type V3Request } from './request.ts';
 import type { V3Plan } from './plan.ts';
@@ -18,6 +20,14 @@ export function placeV3Starts(source: Civ5Map, request: V3Request, plan: V3Plan)
   const random = randomStream(request.seed, 'starts'), selected: number[] = [];
   const canalSites = new Set(map.structure?.objects.filter(o => o.attributes?.role === 'CANAL_ISTHMUS').flatMap(o => o.tileIndices));
   const passable = map.tiles.flatMap((tile, i) => !canalSites.has(i) && isPassableLand(map, tile) && tile.wonder === 255 && map.features[tile.feature] !== 'FEATURE_OASIS' ? [i] : []);
+  const { freshwater, lakes } = analyseMapLayers(source);
+  const { region, groups } = landRegions(map, graph);
+  const members = groups.map(() => [] as number[]);
+  for (const i of passable) members[region[i]].push(i);
+  const slots = preferredGroups(plan.contact, options.players);
+  const homeland = new Map<number, number>();
+  const usedRegions = new Set<number>();
+  const targetGroup = slots.flatMap((count, id) => Array<number>(count).fill(id));
   const openingCache = new Map<number, number>();
   const quality = (i: number) => { if (!openingCache.has(i)) openingCache.set(i, reachable(map, graph, i, 3).reduce((score, j) => score + (/GRASS|PLAINS/.test(map.terrains[map.tiles[j].terrain]) ? 1.4 : .7), 0)); return openingCache.get(i)!; };
   const originalMajors = source.startLocations.filter(s => !s.cityState);
@@ -27,7 +37,25 @@ export function placeV3Starts(source: Civ5Map, request: V3Request, plan: V3Plan)
     ? originalMajors : plan.homelands.length ? plan.homelands : Array.from({ length: options.players }, (_, i) => originalMajors[i] ?? { x: Math.floor(random() * map.width), y: Math.floor(random() * map.height) });
   const shortlistLength = Math.max(30, Math.round(map.tiles.length / 45));
   const bestInRegions = targets.map(point => { const anchor = point.y * map.width + point.x; const nearby = [...passable].sort((a, b) => distance(map, a, anchor) - distance(map, b, anchor) || a - b).slice(0, shortlistLength); return Math.max(0, ...nearby.map(quality)); });
-  const sharedQuality = Math.min(...bestInRegions);
+  const sharedQuality = Math.max(plan.minimumOpeningLand, Math.min(...bestInRegions));
+  const local = new Map<number, { area: number; fresh: boolean; port: boolean; open: number; hills: number; food: number }>();
+  const profile = (i: number) => {
+    if (!local.has(i)) {
+      const opening = reachable(map, graph, i, 3);
+      local.set(i, {
+        area: opening.length,
+        fresh: opening.some(j => freshwater[j]),
+        port: graph[i].some(j => isWaterTerrain(map, map.tiles[j]) && !lakes[j] && map.features[map.tiles[j].feature] !== 'FEATURE_ICE'),
+        open: reachable(map, graph, i, 6).length,
+        hills: opening.filter(j => map.tiles[j].elevation === 1).length,
+        food: opening.filter(j => /GRASS|PLAINS/.test(map.terrains[map.tiles[j].terrain]) && !map.tiles[j].elevation).length,
+      });
+    }
+    return local.get(i)!;
+  };
+  const seekWater = plan.recipe.settings.waterPercent >= 55;
+  const portfolios = ['valley', 'port', 'upland', 'plains'] as const;
+  const offset = Math.floor(randomStream(request.seed, 'advantages')() * portfolios.length);
   const springs = map.tiles.flatMap((t, i) => map.features[t.feature] === 'FEATURE_OASIS' ? [i] : []);
   // A scarce spring is a reason to settle a valley. Find viable nearby land
   // without flattening the surrounding slopes or settling on the spring.
@@ -36,6 +64,20 @@ export function placeV3Starts(source: Civ5Map, request: V3Request, plan: V3Plan)
   for (let player = 0; player < options.players; player++) {
     const anchor = targets[player].y * map.width + targets[player].x;
     let candidates = passable.filter(i => selected.every(other => distance(map, i, other) >= 7));
+    // Prefer the largest viable provinces that can carry the intended
+    // group. Never force a player onto an islet just to match a partition.
+    const group = targetGroup[player];
+    if (group !== undefined && !arid) {
+      let choice = homeland.get(group);
+      if (choice === undefined) {
+        choice = members.findIndex((sites, id) => !usedRegions.has(id) &&
+          sites.length >= Math.max(32, slots[group] * 30) &&
+          sites.some(i => selected.every(j => distance(map,i,j) >= 7) && reachable(map, graph, i, 3).length >= plan.minimumOpeningLand));
+        if (choice >= 0) { homeland.set(group, choice); usedRegions.add(choice); }
+      }
+      const wanted = candidates.filter(i => region[i] === choice);
+      if (wanted.some(i => reachable(map, graph, i, 3).length >= plan.minimumOpeningLand)) candidates = wanted;
+    }
     if (arid) {
       const valleys = candidates.filter(i => springAccess.has(i) && reachable(map, graph, i, 3).length >= plan.minimumOpeningLand);
       if (valleys.length) candidates = valleys;
@@ -47,12 +89,26 @@ export function placeV3Starts(source: Civ5Map, request: V3Request, plan: V3Plan)
     if (first < 0) throw new Error('Too little reachable land. Try fewer players or a larger map.');
     const shortlist = candidates.slice(first, first + shortlistLength);
     const sheltered = player % 2 === 0;
-    const exposure = new Map(shortlist.map(i => [i, plan.asymmetric ? landExposure(map, graph, i) : 0]));
-    const cost = (i: number) => plan.asymmetric
-      ? exposure.get(i)! * (sheltered ? 1 : -1) + distance(map, i, anchor) * .13
-      : Math.abs(quality(i) - sharedQuality) * 2 + distance(map, i, anchor) * .35;
-    shortlist.sort((a, b) => cost(a) - cost(b) || a - b);
-    const best = shortlist.find(i => reachable(map, graph, i, 3).length >= plan.minimumOpeningLand);
+    const role = portfolios[(offset + player) % portfolios.length];
+    const scores = new Map<number, number>();
+    for (const i of shortlist) {
+      const site = profile(i);
+      if (site.area < plan.minimumOpeningLand) continue;
+      const proximity = distance(map, i, anchor);
+      const access = (site.fresh ? 3 : 0) + (site.port ? (seekWater ? 4 : 1) : 0);
+      // Vary economic opportunities independently of sheltered vs exposed
+      // approaches. Value each advantage at a diminishing return.
+      const advantage = role === 'valley' ? Number(site.fresh) * 4 + Math.min(4, site.food / 4)
+        : role === 'port' ? Number(site.port) * 6
+          : role === 'upland' ? Math.min(6, site.hills * .6)
+            : Math.min(6, site.open / 18) + Math.min(3, site.food / 6);
+      const room = Math.max(0, 45 - site.open) / 5;
+      const value = plan.asymmetric
+        ? landExposure(map, graph, i) * (sheltered ? 1 : -1) + proximity * .14 + room - advantage * .65 - access * .55
+        : Math.abs(quality(i) - sharedQuality) * 1.55 + proximity * .34 + room - access;
+      scores.set(i, value);
+    }
+    const best = [...scores.keys()].sort((a,b) => scores.get(a)! - scores.get(b)! || a-b)[0];
     if (best === undefined) throw new Error(`Not enough viable starting land for ${options.players} players. Try more land or a larger map.`);
     selected.push(best); map.startLocations.push(startAt(map, best, player, false, options.balance === 'TEAMS' ? Math.floor(player / options.teamSize) : player));
   }
