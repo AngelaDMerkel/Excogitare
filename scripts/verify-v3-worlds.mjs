@@ -26,7 +26,10 @@ const download = async () => {
 };
 const screenshot = async name => {
   await page.mouse.move(2, 2);
-  if (process.argv[3]) await page.screenshot({ path: process.argv[3] + '/' + name + '.jpg', quality: 91 });
+  if (process.argv[3]) {
+    await page.locator('#toast').waitFor({ state: 'hidden' });
+    await page.screenshot({ path: process.argv[3] + '/' + name + '.jpg', quality: 91 });
+  }
 };
 try {
   page.setDefaultTimeout(30000);
@@ -92,6 +95,15 @@ try {
     const r = document.getElementById('map').getBoundingClientRect();
     return [r.x + view.x + p.x * view.zoom, r.y + view.y + p.y * view.zoom];
   });
+  await click('#layers-button');
+  await choose('#menu-layer-map-view', 'balance');
+  await page.keyboard.press('Escape');
+  await page.mouse.move(...point);
+  await page.locator('.tile-opening:visible').waitFor();
+  assert.match(await page.locator('.tile-opening').textContent(), /deposits · land exposure/);
+  await click('#layers-button');
+  await choose('#menu-layer-map-view', 'normal');
+  await page.keyboard.press('Escape');
   await page.mouse.click(...point);
   await click('.rf-ready button');
   await page.locator('#accept').waitFor();

@@ -58,7 +58,7 @@
     sections.append(section);
   }
   const inspector=el('aside','layer-inspector');inspector.hidden=true;inspector.setAttribute('aria-label','Tile details');
-  const tilePosition=el('div','tile-position'),tileTitle=el('h4'),tileDetails=el('p'),tileResource=el('p','tile-resource'),tileIssues=el('p','tile-issues');inspector.append(tilePosition,tileTitle,tileDetails,tileResource,tileIssues);document.body.append(inspector);
+  const tilePosition=el('div','tile-position'),tileTitle=el('h4'),tileDetails=el('p'),tileResource=el('p','tile-resource'),tileIssues=el('p','tile-issues'),opening=el('p','tile-opening');inspector.append(tilePosition,tileTitle,tileDetails,tileResource,opening,tileIssues);document.body.append(inspector);
   const legend=el('aside','layer-legend');legend.hidden=true;legend.setAttribute('aria-label','Map view legend');document.body.append(legend);
   function analyse(map){if(!cache.has(map)){const info=window.V3ExistingRules.analyseMapLayers(map),findings=window.V3ExistingRules.inspect(map),byTile=new Map();for(const finding of findings){if(!byTile.has(finding.index))byTile.set(finding.index,[]);byTile.get(finding.index).push(finding);}info.issues=byTile;info.counts.issues=byTile.size;cache.set(map,info);}return cache.get(map);}
   function sync(map,data){
@@ -73,7 +73,11 @@
     legend.hidden=mapView==='normal'||mobileMedia.matches;legend.replaceChildren();if(legend.hidden)return;
     const descriptions={movement:['1 step','2 steps','Terrain estimate · mountains blocked'],freshwater:['No source','Water access','Rivers, oases & inferred lakes'],settlement:['Lower','Higher','Reachable terrain within 3 land steps'],balance:['Lower','Higher','Opening terrain value · current map']};
     const [low,high,note]=descriptions[mapView];legend.append(el('strong','',views[mapView]));const scale=el('div','legend-scale');scale.append(el('span','',low),el('i','legend-ramp'),el('span','',high));legend.append(scale,el('small','',note));
-    if(mapView==='balance'){const scores=el('div','start-scores');for(const start of data.starts){const score=el('span','',`P${start.player+1} ${start.score}`);score.title=`${start.deposits} deposits · land exposure ${start.exposure}/18 (rough ground counts half)`;scores.append(score);}legend.append(scores);}
+    if(mapView==='balance'){
+      const scores=el('div','start-scores');
+      for(const start of data.starts)scores.append(el('span','',`P${start.player+1} ${start.score}`));
+      legend.append(scores);
+    }
     legend.dataset.view=mapView;
   }
   function position(){
@@ -111,7 +115,11 @@
   function hover(event){
     if(mobileMedia.matches||drag||document.elementFromPoint(event.clientX,event.clientY)!==canvas){hideInspector();return;}
     hoverIndex=tileAt(event);if(hoverIndex===null){hideInspector();return;}
-    if(!hoverFrame)hoverFrame=requestAnimationFrame(()=>{hoverFrame=0;if(hoverIndex===null)return;const map=shownMap(),tile=map.tiles[hoverIndex];if(!tile)return;const data=analyse(map),resource=map.resources[tile.resource],feature=map.features[tile.feature],wonder=map.wonders[tile.wonder];tilePosition.textContent=`Tile ${hoverIndex%map.width}, ${Math.floor(hoverIndex/map.width)}`;tileTitle.textContent=`${name(map.terrains[tile.terrain])}${tile.elevation===2?' · Mountain':tile.elevation===1?' · Hills':''}`;tileDetails.textContent=[name(feature),name(wonder),data.riverTouch[hoverIndex]?'River':'',data.lakes[hoverIndex]?'Inferred lake':''].filter(Boolean).join(' · ')||'Open terrain';tileResource.replaceChildren();if(tile.resource!==255){const mark=el('span');mark.innerHTML=resourceSvg(resource||'');tileResource.append(mark,el('span','',`${resource?name(resource):'Unknown resource'} · ${tile.resourceAmount}`));}else tileResource.textContent='No resource';const findings=data.issues.get(hoverIndex)||[];tileIssues.hidden=!findings.length;tileIssues.textContent=findings.map(f=>f.detail).join(' ');position();inspector.hidden=false;});
+    if(!hoverFrame)hoverFrame=requestAnimationFrame(()=>{hoverFrame=0;if(hoverIndex===null)return;const map=shownMap(),tile=map.tiles[hoverIndex];if(!tile)return;const data=analyse(map),resource=map.resources[tile.resource],feature=map.features[tile.feature],wonder=map.wonders[tile.wonder];tilePosition.textContent=`Tile ${hoverIndex%map.width}, ${Math.floor(hoverIndex/map.width)}`;tileTitle.textContent=`${name(map.terrains[tile.terrain])}${tile.elevation===2?' · Mountain':tile.elevation===1?' · Hills':''}`;tileDetails.textContent=[name(feature),name(wonder),data.riverTouch[hoverIndex]?'River':'',data.lakes[hoverIndex]?'Inferred lake':''].filter(Boolean).join(' · ')||'Open terrain';tileResource.replaceChildren();if(tile.resource!==255){const mark=el('span');mark.innerHTML=resourceSvg(resource||'');tileResource.append(mark,el('span','',`${resource?name(resource):'Unknown resource'} · ${tile.resourceAmount}`));}else tileResource.textContent='No resource';
+      const start=mapView==='balance'&&data.starts.find(s=>s.area.includes(hoverIndex));
+      opening.hidden=!start;
+      opening.textContent=start?`P${start.player+1} · ${start.deposits} deposits · land exposure ${start.exposure}/18`:'';
+      const findings=data.issues.get(hoverIndex)||[];tileIssues.hidden=!findings.length;tileIssues.textContent=findings.map(f=>f.detail).join(' ');position();inspector.hidden=false;});
   }
   canvas.addEventListener('pointermove',hover);canvas.addEventListener('pointerup',hover);
   for(const event of ['pointerleave','pointerdown','pointercancel','wheel'])canvas.addEventListener(event,hideInspector);
