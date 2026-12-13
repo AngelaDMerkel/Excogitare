@@ -1,5 +1,5 @@
 import type { Civ5Map } from '../civ5-map.ts';
-import { isPassableLand, isWaterTerrain } from '../civ5-rules.ts';
+import { isPassableLand } from '../civ5-rules.ts';
 import { adjacency, distance, reachable } from './spatial.ts';
 import { routeControl } from './openings.ts';
 import { contactNetwork, landRegions, routesFromStarts } from './contact.ts';
