@@ -64,3 +64,15 @@ test('Inland drainage respects forced land, forced water and a fixed total', () 
   assert.ok(map.tiles[i].terrain >= 2 && map.tiles[0].terrain < 2);
   assert.equal(map.tiles.filter(t => t.terrain < 2).length, 7475);
 });
+
+test('High water and slender canvases fit the inland hierarchy to available shoreland', () => {
+  for (const geometry of ['SQUARE', 'STRING', 'PIN']) {
+    const waterPercent = geometry === 'SQUARE' ? 82 : 74;
+    const { map, provenance } = generateV3({ mode: 'ADVANCED', seed: 'try-' + geometry,
+      options: { engine: 'ECCENTRIC', preset: 'SHATTERED_BASINS', size: 'TINY', geometry, waterPercent, players: 4, cityStates: 2 } });
+    assert.equal(map.tiles.filter(t => t.terrain < 2).length, Math.round(map.tiles.length * waterPercent / 100));
+    assert.equal(map.startLocations.length, 6);
+    assert.ok(provenance.assessment.regions.seaGates > 0);
+    assert.ok(provenance.assessment.coastlines.accepted);
+  }
+});

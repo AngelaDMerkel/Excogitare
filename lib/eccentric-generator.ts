@@ -2768,16 +2768,26 @@ export function generateEccentricGeography(
     : { headTiles: [], neckTiles: [], supportTiles: [], realizedHeads: 0, realizedNecks: 0, topologyAdjusted: false };
   let terrainBasins: ReturnType<typeof growBasins> | undefined;
   if (basinPlanV3) {
+    // Every additional sea consumes a watershed and two habitable banks.
+    // Scale the 2–4 sea hierarchy to available dry ground, especially on
+    // narrow canvases where a continuous perimeter alone can exceed it.
+    const margin = 2 * (width + height - 2);
+    const capacity = Math.max(2, Math.min(4, 1 + Math.floor((targetLand - margin) / (1.8 * Math.min(width, height)))));
     const regions = basinPlanV3.regions.filter(region => region.role === "GREAT_INLAND_SEA");
-    const links = basinPlanV3.paths.filter(path => path.kind === "NARROW_STRAIT" || path.kind === "CANAL_ISTHMUS").map(path => ({
-      id: path.id, water: path.kind === "NARROW_STRAIT",
-      from: regions.findIndex(r => r.id === path.from), to: regions.findIndex(r => r.id === path.to),
-    }));
+    if (regions.length > capacity) {
+      const available = regions.splice(0);
+      for (let i = 0; i < capacity; i++) regions.push(available[Math.round(i * (available.length - 1) / (capacity - 1))]);
+    }
+    const links = basinPlanV3.paths.filter(path => path.kind === "NARROW_STRAIT" || path.kind === "CANAL_ISTHMUS")
+      .slice(0, regions.length - 1).map((path, i) => ({ id: path.id, water: path.kind === "NARROW_STRAIT", from: i, to: i + 1 }));
     const substrate = landMask.map((land, i) => .32 * Number(land) + .38 * hashNoise(hexPolygons[i], 17, seed) +
       .2 * hashNoise(subregions[i], 33, seed) + .1 * (narrative?.relief[i] ?? 0));
     terrainBasins = growBasins({ width, height, wraps, seed, water: targetWater, substrate,
       anchors: regions.map(region => region.anchor), links, constraints });
     const { mask, cuts, owner } = terrainBasins;
+    for (const region of basinPlanV3.regions) if (region.role === "GREAT_INLAND_SEA") {
+      narrativeReservations.realizedRegionTiles.set(region.id, []);
+    }
     for (let i = 0; i < area; i++) landMask[i] = mask[i];
     regions.forEach((region, id) => narrativeReservations.realizedRegionTiles.set(region.id,
       mask.flatMap((_, i) => owner[i] === id ? [i] : [])));
@@ -3580,7 +3590,7 @@ export function generateEccentricGeography(
     // Retain the flood partitions and their actual saddle sites. The legacy
     // partitioner would resample the shores and could alter the finished mask.
     const { cuts, shores } = terrainBasins;
-    const seas = basinPlanV3.regions.filter(region => region.role === "GREAT_INLAND_SEA");
+    const seas = basinPlanV3.regions.filter(region => region.role === "GREAT_INLAND_SEA" && narrativeReservations.realizedRegionTiles.get(region.id)?.length);
     nativeNarrativeObjects = nativeNarrativeObjects.flatMap((object): GeographicObject[] => {
       const role = object.attributes?.role;
       if (role === "GREAT_INLAND_SEA") {
@@ -4455,7 +4465,7 @@ export function generateEccentricGeography(
       nativeGraphPaths: narrativeReservations.pathPolygons.size,
       nativeGraphEdgeLandPolygons: [...narrativeReservations.edgeLandPolygons].filter((polygon) => narrativeReservations.forcedLand.has(polygon)).length,
       nativeGraphEdgeLandTiles: nativeEdgeLand.size,
-      ...(basinPlanV3 ? { terrainBasinCount: basinPlanV3.regions.filter(region => region.role === "GREAT_INLAND_SEA").length } : {}),
+      ...(terrainBasins ? { terrainBasinCount: terrainBasins.basinCount } : {}),
       nativeGraphRelaxedLandTiles: nativeProtectedLandBeforeBudget - protectedLand.size,
       nativeGraphPlannedLandPolygons: narrativeReservationBudget.plannedLand,
       nativeGraphPlannedWaterPolygons: narrativeReservationBudget.plannedWater,

@@ -64,10 +64,16 @@ export function growBasins(options: BasinOptions) {
   // Prefer low ground near each planned region. On tall maps rotate the
   // relative ordering of the anchors while keeping travel costs isotropic.
   const sinks: number[] = [];
+  // On narrow strips some of the water must reach the exterior. Leave
+  // room for it at the ends, so neighbouring sinks can share a saddle.
+  const edgeCost = 2 * (width + height - 2);
+  const limitedShore = n - water < edgeCost * 1.45;
+  const extent = limitedShore ? Math.min(.65, (n - water) / edgeCost * .55) : 1;
   for (const [id, anchor] of anchors.entries()) {
     const rotate = height * HEX_ROW_HEIGHT > width && anchors.length > 1;
-    const cx = (rotate ? anchor.y : anchor.x) * width;
-    const cy = (rotate ? anchor.x : anchor.y) * height * HEX_ROW_HEIGHT;
+    const along = .5 + (anchor.x - .5) * extent;
+    const cx = (rotate ? anchor.y : along) * width;
+    const cy = (rotate ? along : anchor.y) * height * HEX_ROW_HEIGHT;
     const stagger = (noise(8 * id, 9, seed + 49) - .5) * span * .65;
     let best = -1, score = Infinity;
     for (let i = 0; i < n; i++) {
@@ -84,14 +90,16 @@ export function growBasins(options: BasinOptions) {
   // External water competes for the same budget. It may enter at low
   // coastal outlets, without connecting the interior basins to the ocean.
   const outlets: number[] = [];
-  const maxOutlets = links.length ? 2 : 0;
+  const maxOutlets = links.length ? (limitedShore ? Math.ceil(Math.max(width, height) / 22) : 2) : 0;
   const coasts = resistance.map((_, i) => i).filter(i => edge(i) && hard?.[i] !== 1)
     .sort((i, j) => resistance[i] - resistance[j] || i - j);
   for (const i of coasts) {
     if (outlets.length >= maxOutlets) break;
+    const axial = width > height ? x(i) / width : y(i) / (height * HEX_ROW_HEIGHT);
+    if (limitedShore && Math.abs(axial - .5) < extent * .45) continue;
     if (sinks.some(j => separation(i, j) < 3) || outlets.some(j => separation(i, j) < broad)) continue;
     outlets.push(i);
-    offer(i, outside, .71);
+    offer(i, outside, limitedShore ? .2 : .71);
   }
   for (let i = 0; i < n; i++) if (hard?.[i] === 0) {
     const nearest = sinks.map((j, id) => ({ id, d: separation(i, j) })).sort((a, b) => a.d - b.d)[0];
@@ -206,5 +214,5 @@ export function growBasins(options: BasinOptions) {
   if (hard?.some((fixed, i) => fixed >= 0 && mask[i] !== Boolean(fixed))) {
     throw new Error('The selected water budget cannot retain the protected geography.');
   }
-  return { mask, cuts, shores, owner, resistance };
+  return { mask, cuts, shores, owner, resistance, basinCount: anchors.length };
 }
