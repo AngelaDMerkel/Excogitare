@@ -1,3 +1,6 @@
+import { terrainCoordinates, HEX_ROW_HEIGHT, wrappedOffset } from './generation-space.ts';
+import { terrainRoute } from './terrain-route.ts';
+import { adjacency, noise } from './v3/spatial.ts';
 import type { Civ5StartLocation, Civ5Tile } from "./civ5-map.ts";
 import { connectedTileObjects, type GenerationStructure, type GeographicObject, type StrategicEdge, type StrategicNode } from "./generation-structure.ts";
 import type { MapGenerationOptions } from "./map-generator.ts";
@@ -151,7 +154,7 @@ function directRouteBetween(start: Point, target: Point, width: number, height: 
   return reversed.reverse().map((index) => ({ x: index % width, y: Math.floor(index / width) }));
 }
 
-function routeBetween(start: Point, target: Point, width: number, height: number, wraps: boolean, seed: number, wander: number, blocked?: ReadonlySet<number>) {
+function legacyRouteBetween(start: Point, target: Point, width: number, height: number, wraps: boolean, seed: number, wander: number, blocked?: ReadonlySet<number>) {
   const separation = hexDistance(start, target, width, wraps);
   if (separation < Math.max(9, Math.round(Math.min(width, height) * 0.24))) {
     return directRouteBetween(start, target, width, height, wraps, seed, wander, blocked);
@@ -585,6 +588,18 @@ export function generatePolisGeography(
 ): PolisGeography {
   const character = worldCharacterProfile(options.style);
   const strategicPlan = narrative?.native.kind === "STRATEGIC_PLAN" ? narrative.native : undefined;
+  const substrate = strategicPlan?.coordinateSpace === "HEX" ? Array.from({ length: width * height }, (_, i) =>
+    terrainCoordinates(i % width, Math.floor(i / width), width, height, wraps, seed, noise)) : undefined;
+  const graph = substrate && adjacency({ width, height, wraps });
+  const routeBetween: typeof legacyRouteBetween = (start, target, w, h, wrap, routeSeed, wander, blocked = new Set()) => {
+    if (!graph || !substrate) return legacyRouteBetween(start, target, w, h, wrap, routeSeed, wander, blocked);
+    const localGraph = wrap === wraps ? graph : adjacency({ width: w, height: h, wraps: wrap });
+    const costs = Float64Array.from(substrate, (cell, i) => 1 + Math.abs(cell.uplift) * 3 +
+      smoothNoise(i % w, Math.floor(i / w), routeSeed, 3.4) * (1.6 + wander));
+    const route = terrainRoute(localGraph, costs, indexOf(start, w), indexOf(target, w), blocked, true);
+    if (!route.length) throw new Error("Polis could not embed a required strategic route.");
+    return route.map(i => ({ x: i % w, y: Math.floor(i / w) }));
+  };
   const scaleProfile = worldScaleProfile(scale);
   const intent: MatchIntent = matchIntent ?? { schemaVersion: 1, humanPlayers: 0, aiPlayers: 0, flexiblePlayers: options.players, enabledVictories: ["DOMINATION", "SCIENCE", "CULTURE", "DIPLOMACY", "TIME"], emphasizedVictories: [], teamIntent: options.balance === "TEAMS" ? "FIXED_TEAMS" : "FLEXIBLE", competitiveStrictness: options.balance === "TOURNAMENT" ? "TOURNAMENT" : "BALANCED", aiAccommodation: "NORMAL", balanceMode: options.balance, teamSize: options.teamSize, teamLayout: options.teamLayout, strategicBalance: options.strategicBalance };
   const requestedPlayerCount = Math.max(2, Math.min(22, Math.round(options.players)));
@@ -764,6 +779,11 @@ export function generatePolisGeography(
   const aiWidth = intent.aiAccommodation === "STRONG" ? 2 : aiRatio > 0.5 ? 1 : 0;
   const authoredWidth = Math.max(0, Math.round(((strategicPlan?.connectionScale ?? 1) - 1) * 8));
   const corridorRadius = Math.min(4, (effectiveChokepointDensity >= 72 ? 0 : effectiveChokepointDensity >= 38 ? 1 : 2) + aiWidth + authoredWidth);
+  const localWidth = (point: Point) => {
+    if (!substrate || !corridorRadius) return corridorRadius;
+    const ground = substrate[indexOf(point, width)];
+    return Math.max(0, corridorRadius + Math.round(ground.uplift * 2.7));
+  };
   const laneUseByOwner = new Map<number, number>();
   const nextApproach = (owner: number) => {
     const approaches = navalApproachesByOwner.get(owner) ?? [];
@@ -816,7 +836,7 @@ export function generatePolisGeography(
     if (kind !== "NAVAL") {
       for (const index of routeIndices) hardRouteTiles.add(index);
       for (const point of route) {
-        for (const expanded of pointsWithin(point, corridorRadius, width, height, wraps)) {
+        for (const expanded of pointsWithin(point, localWidth(point), width, height, wraps)) {
           const index = indexOf(expanded, width);
           protectedTiles.add(index);
           corridorTiles.add(index);
@@ -847,7 +867,7 @@ export function generatePolisGeography(
     else for (const point of route) {
       const index = indexOf(point, width);
       hardRouteTiles.add(index);
-      for (const expanded of pointsWithin(point, corridorRadius, width, height, wraps)) {
+      for (const expanded of pointsWithin(point, localWidth(point), width, height, wraps)) {
         const expandedIndex = indexOf(expanded, width);
         protectedTiles.add(expandedIndex);
         corridorTiles.add(expandedIndex);
@@ -908,7 +928,7 @@ export function generatePolisGeography(
         edge.to = `major-${other + 1}`;
         edge.tileIndices = route.map((point) => indexOf(point, width));
         for (const index of edge.tileIndices) hardRouteTiles.add(index);
-        for (const point of route) for (const expanded of pointsWithin(point, corridorRadius, width, height, wraps)) {
+        for (const point of route) for (const expanded of pointsWithin(point, localWidth(point), width, height, wraps)) {
           const index = indexOf(expanded, width);
           protectedTiles.add(index);
           corridorTiles.add(index);
@@ -934,7 +954,7 @@ export function generatePolisGeography(
       const routeIndices = route.map((point) => indexOf(point, width));
       for (const routeIndex of routeIndices.slice(1, -1)) reservedRingInteriors.add(routeIndex);
       for (const routeIndex of routeIndices) hardRouteTiles.add(routeIndex);
-      for (const point of route) for (const expanded of pointsWithin(point, corridorRadius, width, height, wraps)) {
+      for (const point of route) for (const expanded of pointsWithin(point, localWidth(point), width, height, wraps)) {
         const expandedIndex = indexOf(expanded, width);
         protectedTiles.add(expandedIndex);
         corridorTiles.add(expandedIndex);
@@ -1146,7 +1166,7 @@ export function generatePolisGeography(
     for (const index of edge.tileIndices) hardRouteTiles.add(index);
     for (const index of edge.tileIndices) {
       const point = { x: index % width, y: Math.floor(index / width) };
-      for (const expanded of pointsWithin(point, corridorRadius, width, height, wraps)) {
+      for (const expanded of pointsWithin(point, localWidth(point), width, height, wraps)) {
         const expandedIndex = indexOf(expanded, width);
         protectedTiles.add(expandedIndex);
         corridorTiles.add(expandedIndex);
@@ -1296,13 +1316,21 @@ export function generatePolisGeography(
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
       const point = { x, y };
-      const startInfluence = Math.max(...anchors.map((anchor) => 1 - hexDistance(point, anchor, width, wraps) / influenceRadius));
-      const contestedInfluence = contestedPoints.length ? Math.max(...contestedPoints.map((target) => character.polis.contestedInfluence - hexDistance(point, target, width, wraps) / Math.max(4, influenceRadius * 0.9))) : 0;
+      // Retain discrete hex distance for gameplay constraints. For dry
+      // land allocation, terrain modulates how far each hinterland extends.
+      const terrain = substrate?.[y * width + x];
+      const reach = (target: Point) => {
+        if (!terrain) return hexDistance(point, target, width, wraps);
+        const dx = terrain.x - target.x - (target.y & 1) * .5;
+        return Math.hypot(wraps ? wrappedOffset(dx, width) : dx, (terrain.y - target.y) * HEX_ROW_HEIGHT);
+      };
+      const startInfluence = Math.max(...anchors.map((anchor) => 1 - reach(anchor) / influenceRadius));
+      const contestedInfluence = contestedPoints.length ? Math.max(...contestedPoints.map((target) => character.polis.contestedInfluence - reach(target) / Math.max(4, influenceRadius * 0.9))) : 0;
       const broadNoise = smoothNoise(x, y, seed + 1201, Math.max(4, Math.min(width, height) / 5));
       const detail = smoothNoise(x, y, seed + 1213, 2.4);
       let score = Math.max(startInfluence, contestedInfluence) + broadNoise * character.polis.broadLandNoise + detail * character.polis.detailLandNoise;
       if (options.preset === "RIVAL_CONTINENTS") {
-        const realmDistance = Math.min(...rivalTeamCenters.map((center) => hexDistance(point, center, width, wraps))) / Math.max(1, Math.min(width, height));
+        const realmDistance = Math.min(...rivalTeamCenters.map(reach)) / Math.max(1, Math.min(width, height));
         score += 0.5 - realmDistance * 1.9;
         const midpoint = { x: (rivalTeamCenters[0].x + rivalTeamCenters[1].x) / 2, y: (rivalTeamCenters[0].y + rivalTeamCenters[1].y) / 2 };
         const middle = hexDistance(point, midpoint, width, wraps) / Math.max(1, Math.min(width, height));
@@ -1314,7 +1342,7 @@ export function generatePolisGeography(
       }
       const narrativeDisguise = narrative?.topology[y * width + x] ?? 0;
       const asymmetricDisguise = (smoothNoise(x + 17, y + 29, seed + 1291, 5.7) - 0.5) * character.polis.detailLandNoise;
-      scores[y * width + x] = score + narrativeDisguise * narrativeInfluenceStrength("POLIS").topology + asymmetricDisguise;
+      scores[y * width + x] = score + (terrain?.uplift ?? 0) * .62 + narrativeDisguise * narrativeInfluenceStrength("POLIS").topology + asymmetricDisguise;
     }
   }
   const desiredLand = Math.max(protectedTiles.size, requestedLand);

@@ -1,3 +1,5 @@
+import { growBasins } from './basin-growth.ts';
+import { noise } from './v3/spatial.ts';
 import type { Civ5Tile } from "./civ5-map.ts";
 import { connectedLinearFeatures, connectedTileObjects, objectsFromAssignments, type GenerationStructure, type GeographicObject } from "./generation-structure.ts";
 import type { MapGenerationOptions } from "./map-generator.ts";
@@ -7,7 +9,7 @@ import { scaledPoleProximity, worldScaleProfile } from "./world-scale.ts";
 import { applyConstrainedLandBudget, applyConstrainedRelief, applyConstrainedSurface, nativeConstraintDiagnostics, type GenerationConstraintPayload } from "./generation-constraints.ts";
 import { narrativeInfluenceStrength, type NarrativeAdapterPlan, type PhysicalConditionPlan } from "./narrative-engine-adapters.ts";
 import { riverEdgeDefinitions, riverFlowsFromAToB, RIVER_DATA_MASK } from "./rivers.ts";
-import { generationSpace, spaceOffset, spaceSegmentDistance, tilePoint } from "./generation-space.ts";
+import { generationSpace, spaceOffset, spaceSegmentDistance, tilePoint, terrainCoordinates } from "./generation-space.ts";
 
 type Point = { x: number; y: number };
 type Plate = Point & {
@@ -339,12 +341,12 @@ function separatePlateCenters(plates: Plate[], width: number, height: number, wr
   }
 }
 
-function assignPlates(plates: Plate[], width: number, height: number, wraps: boolean) {
+function assignPlates(plates: Plate[], width: number, height: number, wraps: boolean, terrain?: Point[]) {
   const owners = new Int32Array(width * height);
   const second = new Int32Array(width * height);
   const boundary = new Array<number>(width * height).fill(0);
   for (let index = 0; index < owners.length; index += 1) {
-    const point = { x: index % width, y: Math.floor(index / width) };
+    const point = terrain?.[index] ?? { x: index % width, y: Math.floor(index / width) };
     let nearest = Number.POSITIVE_INFINITY;
     let next = Number.POSITIVE_INFINITY;
     let owner = 0;
@@ -887,7 +889,11 @@ export function generatePhysicalGeography(options: MapGenerationOptions, width: 
   applyPresetInitialConditions(plates, options, width, height);
   applyNarrativePlateConditions(plates, physicalPlan, constraints, width, height, wraps);
   separatePlateCenters(plates, width, height, wraps);
-  const { owners, second, boundary } = assignPlates(plates, width, height, wraps);
+  // Faults bend before plate ownership is resolved. Both coast and relief
+  // therefore respond to the same local convergence and subsidence.
+  const terrain = space ? Array.from({ length: area }, (_, i) =>
+    terrainCoordinates(i % width, Math.floor(i / width), width, height, wraps, seed, noise)) : undefined;
+  const { owners, second, boundary } = assignPlates(plates, width, height, wraps, terrain);
   const nativeActivity = physicalPlan ? 0.78 + physicalPlan.conditions.boundaryAlignment * 0.34 : 1;
   const activity = (options.plateActivity === "VIOLENT" ? 1.18 : options.plateActivity === "QUIET" ? 0.55 : 0.82) * profile.activity * character.physical.activity * nativeActivity;
   const hypsometry = new Array<number>(area);
@@ -910,16 +916,14 @@ export function generatePhysicalGeography(options: MapGenerationOptions, width: 
     const continentalNoise = valueNoise(x + 101, y + 211, 18 * scaleProfile.physical.reliefSpan, seed + 101) * 0.22 * character.physical.continentalNoise;
     const regionalNoise = valueNoise(x + 307, y + 83, 7 * scaleProfile.physical.reliefSpan, seed + 211) * 0.12 * character.physical.continentalNoise;
     const narrativeStrength = narrativeInfluenceStrength("PHYSICAL");
-    const { x: nx, y: ny } = space
-      ? spaceOffset(tilePoint(index, width, height), { x: .5, y: .5 }, space, wraps)
-      : { x: (x + 0.5) / width - 0.5, y: (y + 0.5) / height - 0.5 };
+    const nx = (x + .5) / width - .5, ny = (y + .5) / height - .5;
     const radialDistortion = options.preset === "SUPERCONTINENT_INTERIOR" ? (valueNoise(x + 509, y + 271, Math.max(7, Math.min(width, height) * 0.18), seed + 263) - 0.5) * 0.085 : 0;
     const supercontinentRadius = Math.hypot(nx, ny * 1.08) + radialDistortion;
-    const supercontinentBoundary = options.preset === "SUPERCONTINENT_INTERIOR"
+    const supercontinentBoundary = !space && options.preset === "SUPERCONTINENT_INTERIOR"
       ? supercontinentRadius < 0.23 ? -0.62 : supercontinentRadius > 0.4 ? 0.42 : 0.12
       : 0;
     hypsometry[index] = crust + continentalNoise + regionalNoise + convergence[index] * 0.42 * character.physical.convergenceRelief - divergence[index] * 0.31 * character.physical.divergenceRelief
-      + supercontinentBoundary
+      + supercontinentBoundary + (terrain?.[index].uplift ?? 0) * .29
       + (narrative?.topology[index] ?? 0) * narrativeStrength.topology
       + semanticFields.topology[index] * 0.42;
     convergence[index] = clamp(convergence[index] + Math.max(0, narrative?.relief[index] ?? 0) * narrativeStrength.relief + semanticFields.relief[index] * 0.5);
@@ -1062,7 +1066,14 @@ export function generatePhysicalGeography(options: MapGenerationOptions, width: 
       .sort((one, two) => seaLevelScores[one] - seaLevelScores[two] || one - two);
     for (let count = 0; count < raised && count < displaced.length; count += 1) landMask[displaced[count]] = false;
   }
-  if (options.preset === "SUPERCONTINENT_INTERIOR" && options.waterPercent > 0) {
+  const interior = physicalPlan?.regions.find(region => region.role === "INTERIOR_SEA");
+  if (space && interior && options.preset === "SUPERCONTINENT_INTERIOR" && area - landCount >= 3) {
+    // Flood the depression on the plate surface. The regional
+    // anchor suggests the catchment, not the shape or size of its rim.
+    const basin = growBasins({ width, height, wraps, seed, water: area - landCount, constraints,
+      anchors: [interior.anchor], links: [], substrate: seaLevelScores });
+    for (let i = 0; i < area; i++) landMask[i] = basin.mask[i];
+  } else if (!space && options.preset === "SUPERCONTINENT_INTERIOR" && options.waterPercent > 0) {
     let raisedBoundary = 0;
     for (let index = 0; index < area; index += 1) {
       const x = index % width;

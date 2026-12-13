@@ -76,3 +76,28 @@ test('High water and slender canvases fit the inland hierarchy to available shor
     assert.ok(provenance.assessment.coastlines.accepted);
   }
 });
+
+test('Terrain routing follows a lower pass, honours barriers and can cross the wrap seam', async () => {
+  const { terrainRoute } = await import('../lib/terrain-route.ts');
+  const graph = adjacency({ width: 9, height: 7, wraps: false });
+  const price = new Float64Array(63).fill(1);
+  const barrier = new Set<number>();
+  for (let i = 4; i < price.length; i += 9) { price[i] = 20; barrier.add(i); }
+  price[13] = 1;
+  const path = terrainRoute(graph, price, 27, 35, new Set());
+  assert.ok(path.includes(13));
+  assert.ok(path.slice(1).every((i, j) => graph[path[j]].includes(i)));
+  assert.deepEqual(terrainRoute(graph, price, 27, 35, barrier), []);
+  const wrapped = adjacency({ width: 9, height: 7, wraps: true });
+  assert.deepEqual(terrainRoute(wrapped, price, 27, 35, barrier), [27, 35]);
+});
+
+test('Physical inland drainage grows a connected sea within an irregular shore', () => {
+  const { map, provenance } = generateV3({ mode: 'ADVANCED', seed: 'geography-review',
+    options: { engine: 'PHYSICAL', preset: 'SUPERCONTINENT_INTERIOR', size: 'SMALL', players: 4, cityStates: 2, wrapType: 'NONE' } });
+  const graph = adjacency(map);
+  const water = components(graph, i => map.tiles[i].terrain < 2);
+  assert.ok(water[0].every(i => graph[i].length === 6));
+  assert.ok(water[0].length >= map.tiles.length * .2);
+  assert.ok(provenance.assessment.coastlines.components.some(c => c.kind === 'water' && c.broadRadiusSpread > .18));
+});

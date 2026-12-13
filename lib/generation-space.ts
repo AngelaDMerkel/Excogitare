@@ -37,3 +37,25 @@ export function spaceSegmentDistance(point: SpacePoint, from: SpacePoint, to: Sp
 export function spaceCoordinates(point: SpacePoint, space: GenerationSpace): SpacePoint {
   return { x: .5 + (point.x - .5) * space.width / space.scale, y: .5 + (point.y - .5) * space.spanY / space.scale };
 }
+
+/** Sample broad and short regional fields in hex widths. Blend the two
+ * copies at the world seam so drift is continuous on an east-west wrap. */
+export function terrainCoordinates(x: number, y: number, width: number, height: number, wraps: boolean,
+  seed: number, sample: (x: number, y: number, seed: number) => number) {
+  const u = x + (y & 1) * .5, v = y * HEX_ROW_HEIGHT;
+  const span = Math.min(width, height * HEX_ROW_HEIGHT);
+  const scale = Math.max(4, Math.min(18, span * .22));
+  const field = (length: number, salt: number) => {
+    const a = sample(u / length, v / length, seed + salt);
+    if (!wraps) return a - .5;
+    const b = sample((u - width) / length, v / length, seed + salt);
+    const t = u / width;
+    return a + (b - a) * t * t * (3 - 2 * t) - .5;
+  };
+  const shift = Math.min(scale * .88, span * .18);
+  return {
+    x: u + shift * (field(scale, 197) + .34 * field(scale * .42, 229)),
+    y: (v + shift * (field(scale, 389) + .34 * field(scale * .42, 463))) / HEX_ROW_HEIGHT,
+    uplift: field(scale * .7, 613) + .48 * field(scale * .33, 859),
+  };
+}

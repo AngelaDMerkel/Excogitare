@@ -1,3 +1,5 @@
+import { terrainRoute } from './terrain-route.ts';
+import { adjacency } from './v3/spatial.ts';
 import { growBasins } from './basin-growth.ts';
 import type { Civ5StartLocation, Civ5Tile } from "./civ5-map.ts";
 import { poleProximity } from "./climate-projection.ts";
@@ -1651,6 +1653,13 @@ function realizeEcologicalTransect(
     stageNuclei.push(nucleus);
   }
 
+  // Route the transect through neighbouring low ground, retaining the
+  // ordered biome centres but allowing the valley to bend and broaden.
+  const valley = graphPlan.coordinateSpace === 'HEX' ? adjacency({ width, height, wraps }) : undefined;
+  const travel = valley && Float64Array.from(landMask, (land, i) => {
+    const x = i % width, y = Math.floor(i / width);
+    return 1 + (land ? 0 : .7) + 3.5 * valueNoise(x, y, 4, seed + 71) + hashNoise(hexPolygons[i], 23, seed) * .7;
+  });
   const transitionPaths = new Map<string, number[]>();
   const centerline: number[] = [];
   for (let order = 0; order < stageNuclei.length - 1; order += 1) {
@@ -1658,7 +1667,9 @@ function realizeEcologicalTransect(
     const to = stages[order + 1]!;
     const authored = graphPlan.paths.find((path) => path.kind === "CAUSAL_TRANSITION" && path.from === from.id && path.to === to.id);
     if (!authored) return empty();
-    const route = tilePathThroughPoints(
+    const route = valley && travel
+      ? terrainRoute(valley, travel, stageNuclei[order], stageNuclei[order + 1], blocked)
+      : tilePathThroughPoints(
       [normalizedTilePoint(stageNuclei[order]), ...authored.points, normalizedTilePoint(stageNuclei[order + 1])],
       width,
       height,
@@ -1674,7 +1685,7 @@ function realizeEcologicalTransect(
   if (riverCenterline.length < 4) return empty();
   const ribbon = new Set(riverCenterline);
   for (const index of riverCenterline) for (const neighbor of hexNeighbors(index, width, height, wraps)) {
-    if (!blocked.has(neighbor)) ribbon.add(neighbor);
+    if (!blocked.has(neighbor) && (!travel || travel[neighbor] < 4.1)) ribbon.add(neighbor);
   }
   const essential = new Set<number>([...centerline, ...ribbon, ...stageTiles.values()].flat());
   const retainedProtection = new Set<number>([...essential, ...hardLand, ...semanticLand, ...nativeEdgeLand]);
