@@ -105,7 +105,7 @@ test('The reproduced native ellipses are corrected before climate and resource p
 
 test('Accepted V3 output retains its new geometry through game-map round trip', () => {
   const result = generateV3({ mode: 'STANDARD', parameters: { size: 'TINY', water: 'HIGH', isolation: 'HIGH', players: 4 } }, 'coastline-round-trip');
-  assert.equal(result.provenance.version, '4');
+  assert.equal(result.provenance.version, '5');
   assert.equal(result.provenance.assessment.coastlines.accepted, true);
   const restored = parseCiv5Map(serializeCiv5Map(result.map), result.map.name);
   assert.equal(generationInputHash(restored.tiles.map(tile => tile.terrain < 2)), generationInputHash(result.map.tiles.map(tile => tile.terrain < 2)));
@@ -116,7 +116,8 @@ test('Functional validity cannot override a failed coastline check', async () =>
   const { placeV3Starts, balanceV3Content } = await import('../lib/v3/balance.ts');
   const { assessV3Map } = await import('../lib/v3/assessment.ts');
   const request = normalizeV3Request({ mode: 'STANDARD', parameters: { size: 'TINY', players: 2, water: 'OCEANIC', mountains: 'NONE' } }, 'valid-but-round');
-  const plan = compileV3Plan(request), base = generateMapFoundation(plan.recipe), width = 56, height = 36;
+  // Isolate the silhouette check from Crossroads' separate navigation contract.
+  const plan = compileV3Plan(request, new Set(['SHATTERED_BASINS'])), base = generateMapFoundation(plan.recipe), width = 56, height = 36;
   const round: Civ5Map = { ...base, width, height, wraps: false, structure: undefined, startLocations: [], tiles: Array.from({ length: width * height }, (_, i) => ({ terrain: ellipse(i % width + (Math.floor(i / width) % 2) * .5, Math.floor(i / width) * Math.sqrt(3) / 2, 28, 15, 15, 8) < 1 ? 2 : 0, elevation: 0, feature: 255, wonder: 255, resource: 255, resourceAmount: 0, river: 0, continent: 0 })) };
   const started = placeV3Starts(round, request, plan), balanced = balanceV3Content(started, request, plan);
   const result = assessV3Map(balanced.map, plan, balanced.changes);

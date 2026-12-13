@@ -16,7 +16,8 @@ export function placeV3Starts(source: Civ5Map, request: V3Request, plan: V3Plan)
   if (request.mode === 'ADVANCED') return { ...source, startLocations: source.startLocations.map(start => ({ ...start })) };
   const map = { ...source, startLocations: [] as Civ5StartLocation[] }, graph = adjacency(map), options = generationOptionsFromRecipe(plan.recipe);
   const random = randomStream(request.seed, 'starts'), selected: number[] = [];
-  const passable = map.tiles.flatMap((tile, i) => isPassableLand(map, tile) && tile.wonder === 255 && map.features[tile.feature] !== 'FEATURE_OASIS' ? [i] : []);
+  const canalSites = new Set(map.structure?.objects.filter(o => o.attributes?.role === 'CANAL_ISTHMUS').flatMap(o => o.tileIndices));
+  const passable = map.tiles.flatMap((tile, i) => !canalSites.has(i) && isPassableLand(map, tile) && tile.wonder === 255 && map.features[tile.feature] !== 'FEATURE_OASIS' ? [i] : []);
   const openingCache = new Map<number, number>();
   const quality = (i: number) => { if (!openingCache.has(i)) openingCache.set(i, reachable(map, graph, i, 3).reduce((score, j) => score + (/GRASS|PLAINS/.test(map.terrains[map.tiles[j].terrain]) ? 1.4 : .7), 0)); return openingCache.get(i)!; };
   const originalMajors = source.startLocations.filter(s => !s.cityState);
@@ -78,6 +79,9 @@ export function balanceV3Content(source: Civ5Map, request: V3Request, plan: V3Pl
     return { map, changes: { changedTiles, normalizedTiles: 0, frontierPlacements: 0, normalized: false, targets: {} } };
   }
   const options = generationOptionsFromRecipe(plan.recipe), map = regenerateMapContent(source, options, 1);
+  for (const object of source.structure?.objects ?? []) if (object.attributes?.role === 'CANAL_ISTHMUS') {
+    for (const i of object.tileIndices) { map.tiles[i].wonder = 255; map.tiles[i].improvement = undefined; }
+  }
   for (const [i, tile] of map.tiles.entries()) if (map.features[source.tiles[i].feature] === 'FEATURE_OASIS') {
     tile.feature = source.tiles[i].feature;
     tile.resource = 255; tile.resourceAmount = 0; tile.improvement = undefined; tile.wonder = 255;

@@ -9,7 +9,7 @@ import { compileV3Plan, homelandConstraints, type V3Plan } from './plan.ts';
 import { developV3Surface, type ClimateEvidence } from './surface.ts';
 import { placeV3Starts, balanceV3Content, type BalanceChanges } from './balance.ts';
 import { assessV3Map, type V3Assessment } from './assessment.ts';
-export const V3_GENERATOR_VERSION = '4';
+export const V3_GENERATOR_VERSION = '5';
 export type V3Phase = 'PLAN' | 'GEOGRAPHY' | 'CLIMATE' | 'STARTS' | 'BALANCE' | 'ASSESS';
 export type V3Progress = { phase: V3Phase; label: string; candidate: number; candidates: number };
 export type V3Provenance = { version: string; state: 'CURRENT' | 'STALE'; request: V3Request; inputHash: string; plan: V3Plan; climate: ClimateEvidence; balance: BalanceChanges; assessment: V3Assessment; candidate: number; passSeeds: Record<string, number> };

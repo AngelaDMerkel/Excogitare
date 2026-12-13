@@ -1,3 +1,4 @@
+import { growBasins } from './basin-growth.ts';
 import type { Civ5StartLocation, Civ5Tile } from "./civ5-map.ts";
 import { poleProximity } from "./climate-projection.ts";
 import { connectedLinearFeatures, connectedTileObjects, objectsFromAssignments, type GenerationStructure, type GeographicObject } from "./generation-structure.ts";
@@ -2401,7 +2402,8 @@ export function generateEccentricGeography(
     if (narrativeReservations.forcedLand.has(hexPolygons[index]) && !narrativeReservations.forcedWater.has(hexPolygons[index])) protectedLand.add(index);
   }
   const nativeEdgeLand = new Set<number>();
-  if (graphPlan?.contract.topology.edgePolicy === "LAND") {
+  const basinPlanV3 = graphPlan?.coordinateSpace === "HEX" && options.preset === "SHATTERED_BASINS" ? graphPlan : undefined;
+  if (!basinPlanV3 && graphPlan?.contract.topology.edgePolicy === "LAND") {
     const edgeTiles = new Set<number>();
     if (options.preset === "SHATTERED_BASINS" && Math.min(width, height) >= 8) {
       // The exterior framework is a closed geographic rim, not the rectangular
@@ -2455,7 +2457,7 @@ export function generateEccentricGeography(
   for (const index of protectedWater) landMask[index] = false;
   for (const index of protectedLand) if (!protectedWater.has(index)) landMask[index] = true;
   reconcileWaterMask(landMask, targetWater, subregions, subregionCount, width, height, wraps, seed + 503, protectedWater, protectedLand);
-  if (options.preset === "SHATTERED_BASINS") {
+  if (!basinPlanV3 && options.preset === "SHATTERED_BASINS") {
     consolidateIslandSystems(landMask, 1, targetLand, width, height, wraps, seed + 519, protectedWater, narrative?.topology);
   }
   if (options.preset === "LONELY_OCEANS") consolidateIslandSystems(landMask, Math.max(2, options.players), targetLand, width, height, wraps, seed + 521, protectedWater, narrative?.topology);
@@ -2764,9 +2766,29 @@ export function generateEccentricGeography(
   const nativePeninsulaAttachments = graphPlan && options.preset === "PENINSULA_REALM"
     ? realizePeninsulaAttachments(landMask, targetWater, subregions, subregionCount, width, height, wraps, seed, graphPlan, narrativeReservations, protectedWater, protectedLand, constraints)
     : { headTiles: [], neckTiles: [], supportTiles: [], realizedHeads: 0, realizedNecks: 0, topologyAdjusted: false };
-  const nativeNarrowCrossings = graphPlan && options.preset === "SHATTERED_BASINS"
-    ? realizeShatteredBasinCrossings(landMask, targetWater, subregions, subregionCount, width, height, wraps, seed, graphPlan, narrativeReservations, protectedWater, protectedLand, nativeEdgeLand, constraints)
-    : { straitTiles: [], canalTiles: [], canalSupportTiles: [], topologyAdjusted: false };
+  let terrainBasins: ReturnType<typeof growBasins> | undefined;
+  if (basinPlanV3) {
+    const regions = basinPlanV3.regions.filter(region => region.role === "GREAT_INLAND_SEA");
+    const links = basinPlanV3.paths.filter(path => path.kind === "NARROW_STRAIT" || path.kind === "CANAL_ISTHMUS").map(path => ({
+      id: path.id, water: path.kind === "NARROW_STRAIT",
+      from: regions.findIndex(r => r.id === path.from), to: regions.findIndex(r => r.id === path.to),
+    }));
+    const substrate = landMask.map((land, i) => .32 * Number(land) + .38 * hashNoise(hexPolygons[i], 17, seed) +
+      .2 * hashNoise(subregions[i], 33, seed) + .1 * (narrative?.relief[i] ?? 0));
+    terrainBasins = growBasins({ width, height, wraps, seed, water: targetWater, substrate,
+      anchors: regions.map(region => region.anchor), links, constraints });
+    const { mask, cuts, owner } = terrainBasins;
+    for (let i = 0; i < area; i++) landMask[i] = mask[i];
+    regions.forEach((region, id) => narrativeReservations.realizedRegionTiles.set(region.id,
+      mask.flatMap((_, i) => owner[i] === id ? [i] : [])));
+    for (const [id, i] of cuts) narrativeReservations.realizedPathTiles.set(id, [i]);
+    decorations.waterBodies = [];
+  }
+  const nativeNarrowCrossings: NativeNarrowCrossings = terrainBasins
+    ? { straitTiles: [...terrainBasins.cuts.values()].filter(i => !landMask[i]), canalTiles: [...terrainBasins.cuts.values()].filter(i => landMask[i]), canalSupportTiles: [], topologyAdjusted: true }
+    : graphPlan && options.preset === "SHATTERED_BASINS"
+      ? realizeShatteredBasinCrossings(landMask, targetWater, subregions, subregionCount, width, height, wraps, seed, graphPlan, narrativeReservations, protectedWater, protectedLand, nativeEdgeLand, constraints)
+      : { straitTiles: [], canalTiles: [], canalSupportTiles: [], topologyAdjusted: false };
   const { ids: continentIds, count: continentCount, sizes: continentSizes } = connectedComponents(landMask, width, height, wraps);
   const waterComponents = connectedComponents(landMask.map((land) => !land), width, height, wraps);
 
@@ -2914,6 +2936,9 @@ export function generateEccentricGeography(
     const regionalUplift = hashNoise(polygonRegions[hexPolygons[index]], hexPolygons[index], seed + 907) > regionalUpliftThreshold ? 0.24 * character.eccentric.reliefNoise : 0;
     reliefValues[index] = valueNoise(x + 811, y + 307, (options.fantasticality === "UNBOUND" ? 5.2 : 8.2) / Math.max(0.7, character.eccentric.reliefNoise), seed + 1009) * 0.42 * character.eccentric.reliefNoise + mountainCore[index] * 0.9 + boundaryDistance[index] * 0.3 * character.eccentric.rangeLength + regionalUplift + (narrative?.relief[index] ?? 0) * narrativeInfluenceStrength("ECCENTRIC").relief;
   }
+  if (terrainBasins) {
+    for (let i = 0; i < area; i++) if (landMask[i]) reliefValues[i] += .28 * terrainBasins.resistance[i];
+  }
   const landRelief = reliefValues.filter((_value, index) => landMask[index]);
   const effectiveMountainPercent = options.modifier === "STRATEGIC_DEPTH" ? Math.max(22, options.mountainPercent) : options.modifier === "DOOMSDAY" ? Math.max(18, options.mountainPercent) : Math.max(character.mountainFloor, options.mountainPercent);
   const hillPercent = options.worldAge === "YOUNG" ? 29 : options.worldAge === "OLD" ? 12 : 20;
@@ -2937,7 +2962,7 @@ export function generateEccentricGeography(
     if (elevations[index] === 2) elevations[index] = 1;
     reliefValues[index] = Math.min(reliefValues[index], -1);
   }
-  if (graphPlan && options.preset === "SHATTERED_BASINS") {
+  if (!terrainBasins && graphPlan && options.preset === "SHATTERED_BASINS") {
     const canalPath = graphPlan.paths.find((path) => path.kind === "CANAL_ISTHMUS" && path.effect === "LAND_PATH");
     if (canalPath) {
       const settleable = landMask.map((land, index) => land && elevations[index] < 2);
@@ -3551,7 +3576,26 @@ export function generateEccentricGeography(
     nativeNarrativeObjects = nativeNarrativeObjects.filter((object) => object.attributes?.role !== "OUTER_CIRCUIT");
     nativeNarrativeObjects.push(...rebound.values());
   }
-  if (graphPlan?.grammarFamily === "GRAPH_INLAND_SEA_CROSSROADS") {
+  if (terrainBasins && basinPlanV3) {
+    // Retain the flood partitions and their actual saddle sites. The legacy
+    // partitioner would resample the shores and could alter the finished mask.
+    const { cuts, shores } = terrainBasins;
+    const seas = basinPlanV3.regions.filter(region => region.role === "GREAT_INLAND_SEA");
+    nativeNarrativeObjects = nativeNarrativeObjects.flatMap((object): GeographicObject[] => {
+      const role = object.attributes?.role;
+      if (role === "GREAT_INLAND_SEA") {
+        reportedBasins.push({ ...object, id: 'basin-' + object.id, kind: 'INLAND_SEA', attributes: { authoritativeMember: object.id, designed: true } });
+      }
+      if (role !== "NARROW_STRAIT" && role !== "CANAL_ISTHMUS") return [object];
+      const id = object.id.replace(/^narrative-/, '');
+      const i = cuts.get(id), pair = shores.get(id);
+      if (i === undefined || !pair) return [];
+      const from = seas[pair[0]].id, to = seas[pair[1]].id;
+      return [{ ...object, kind: role === "NARROW_STRAIT" ? "STRAIT" : "NARRATIVE_PATH", tileIndices: [i],
+        neighbors: ['narrative-' + from, 'narrative-' + to],
+        attributes: { ...object.attributes, from, to, outputEffectMatched: true } }];
+    });
+  } else if (graphPlan?.grammarFamily === "GRAPH_INLAND_SEA_CROSSROADS") {
     const seaPlans = graphPlan.regions.filter((region) => region.role === "GREAT_INLAND_SEA");
     // The canal isthmus deliberately keeps two principal inland-water
     // countries disconnected until a city is founded. Partition the complete
@@ -4411,6 +4455,7 @@ export function generateEccentricGeography(
       nativeGraphPaths: narrativeReservations.pathPolygons.size,
       nativeGraphEdgeLandPolygons: [...narrativeReservations.edgeLandPolygons].filter((polygon) => narrativeReservations.forcedLand.has(polygon)).length,
       nativeGraphEdgeLandTiles: nativeEdgeLand.size,
+      ...(basinPlanV3 ? { terrainBasinCount: basinPlanV3.regions.filter(region => region.role === "GREAT_INLAND_SEA").length } : {}),
       nativeGraphRelaxedLandTiles: nativeProtectedLandBeforeBudget - protectedLand.size,
       nativeGraphPlannedLandPolygons: narrativeReservationBudget.plannedLand,
       nativeGraphPlannedWaterPolygons: narrativeReservationBudget.plannedWater,

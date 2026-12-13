@@ -55,6 +55,25 @@ export function assessV3Map(map: Civ5Map, plan: V3Plan, balance: BalanceChanges)
   const frontiers = map.tiles.flatMap((tile, i) => !openingTiles.has(i) && isPassableLand(map, tile) && ['luxury', 'lateStrategic'].includes(resourceGroup(map.resources[tile.resource] ?? '')) ? [i] : []);
   const sharedResourceAccess = frontiers.reduce((sum, i) => sum + access[i], 0) / Math.max(1, frontiers.length);
   const routes = routeControl(map, graph);
+  if (plan.recipe.mapType === 'SHATTERED_BASINS') {
+    const objects = map.structure?.objects ?? [];
+    const straits = objects.filter(o => o.attributes?.role === 'NARROW_STRAIT');
+    const canals = objects.filter(o => o.attributes?.role === 'CANAL_ISTHMUS');
+    const water = components(graph, i => isWaterTerrain(map, map.tiles[i]) && !/ICE/.test(map.features[map.tiles[i].feature] ?? ''));
+    const basin = new Int32Array(map.tiles.length).fill(-1);
+    water.forEach((group, id) => {
+      if (group.length >= 8 && group.every(i => graph[i].length === 6)) for (const i of group) basin[i] = id;
+    });
+    if (!straits.length || straits.some(o => !o.tileIndices.every(i => routes.sea.has(i) && basin[i] >= 0))) {
+      errors.push('The inland seas need a navigable crossing between substantial basins.');
+    }
+    for (const canal of canals) for (const i of canal.tileIndices) {
+      const shores = new Set(graph[i].map(j => basin[j]).filter(id => id >= 0));
+      const tile = map.tiles[i];
+      if (shores.size < 2 || !isPassableLand(map, tile) || tile.wonder !== 255 || tile.improvement ||
+          map.startLocations.some(s => s.y * map.width + s.x === i)) errors.push('An inland canal site lost access to its two shores.');
+    }
+  }
   const regions = {
     landmasses: components(graph, i => !isWaterTerrain(map, map.tiles[i])).filter(group => group.length >= 5).length,
     enclosedSeas: components(graph, i => isWaterTerrain(map, map.tiles[i])).filter(group => group.length > 10 && group.every(i => graph[i].length === 6)).length,
