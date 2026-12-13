@@ -4,6 +4,7 @@ import { featurePlacementVerdict, resourcePlacementVerdict, wonderPlacementVerdi
 
 export { parseCiv5Map as parse, isWaterTerrain };
 export { analyseMapLayers, settlementLayerValues, mapResourceCategory } from '../../lib/v3/map-layers.ts';
+export { strategicAssessment } from '../../lib/v3/opportunities.ts';
 export { refineLocal, refineGlobal, reviewEdit } from '../../lib/v3/refine.ts';
 export { refineGeometry } from '../../lib/v3/refine-selection.ts';
 export function inspect(map: Civ5Map) {

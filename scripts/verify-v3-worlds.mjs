@@ -62,6 +62,7 @@ try {
   assert.ok(coast.accepted && coast.components.some(c => c.kind === 'land' && c.boundary));
   assert.ok(coast.components.filter(c => c.kind === 'water' && !c.boundary && c.tiles > 800).length >= 2);
   await screenshot('aster-shores');
+  assert.match(await page.locator('#generation-summary').textContent(), /planned start/i);
   await page.reload({ waitUntil: 'networkidle' });
   await wait();
   assert.deepEqual(await download(), serializeAster);
@@ -128,6 +129,21 @@ try {
   await page.mouse.move(...point);
   await page.locator('.tile-opening:visible').waitFor();
   assert.match(await page.locator('.tile-opening').textContent(), /deposits · land exposure/);
+  assert.match(await page.locator('.tile-opening').textContent(), /Other starts by route/);
+  await click('#layers-button');
+  await choose('#menu-layer-map-view', 'settlement');
+  await page.keyboard.press('Escape');
+  await page.getByText('◇ Expansion site',{exact:true}).waitFor();
+  const site = await page.evaluate(() => {
+    const spot = current.v3.assessment.strategy.destinations[0];
+    const p = center(current.map,spot.index);
+    const r = document.getElementById('map').getBoundingClientRect();
+    return [r.x + view.x + p.x * view.zoom, r.y + view.y + p.y * view.zoom];
+  });
+  await page.mouse.move(...site);
+  await page.locator('.tile-opening:visible').filter({hasText:/nearby deposit/}).waitFor();
+  await screenshot('opportunities');
+  assert.deepEqual(await download(), before);
   await click('#layers-button');
   await choose('#menu-layer-map-view', 'normal');
   await page.keyboard.press('Escape');

@@ -67,12 +67,22 @@
     if(mapView==='balance'&&data.starts.length<2){mapView='normal';viewSelect.value='normal';}
     updateLegend(data);hideInspector();
   }
-  function getData(map){const data=analyse(map);if(mapView==='settlement'&&!data.settlement)data.settlement=window.V3ExistingRules.settlementLayerValues(map);if(lastMap!==map){lastMap=map;sync(map,data);}return data;}
+  function getData(map){
+    const data=analyse(map);
+    if(mapView==='settlement'&&!data.settlement)data.settlement=window.V3ExistingRules.settlementLayerValues(map);
+    if((mapView==='balance'||mapView==='settlement')&&!data.strategy&&data.starts.length){
+      const saved=map===current.map&&current.v3?.state==='CURRENT'&&current.v3.assessment.strategy;
+      data.strategy=saved||window.V3ExistingRules.strategicAssessment(map);
+    }
+    if(lastMap!==map){lastMap=map;sync(map,data);}
+    return data;
+  }
   function extent(values){let low=Infinity,high=-Infinity;for(const value of values)if(value!==null&&Number.isFinite(value)){low=Math.min(low,value);high=Math.max(high,value);}return low===Infinity?[0,0]:[low,high];}
   function updateLegend(data){
     legend.hidden=mapView==='normal'||mobileMedia.matches;legend.replaceChildren();if(legend.hidden)return;
     const descriptions={movement:['1 step','2 steps','Terrain estimate · mountains blocked'],freshwater:['No source','Water access','Rivers, oases & inferred lakes'],settlement:['Lower','Higher','Reachable terrain within 3 land steps'],balance:['Lower','Higher','Opening terrain value · current map']};
     const [low,high,note]=descriptions[mapView];legend.append(el('strong','',views[mapView]));const scale=el('div','legend-scale');scale.append(el('span','',low),el('i','legend-ramp'),el('span','',high));legend.append(scale,el('small','',note));
+    if(mapView==='settlement'&&data.strategy?.destinations.length)legend.append(el('small','','◇ Expansion site'));
     if(mapView==='balance'){
       const scores=el('div','start-scores');
       for(const start of data.starts)scores.append(el('span','',`P${start.player+1} ${start.score}`));
@@ -117,8 +127,22 @@
     hoverIndex=tileAt(event);if(hoverIndex===null){hideInspector();return;}
     if(!hoverFrame)hoverFrame=requestAnimationFrame(()=>{hoverFrame=0;if(hoverIndex===null)return;const map=shownMap(),tile=map.tiles[hoverIndex];if(!tile)return;const data=analyse(map),resource=map.resources[tile.resource],feature=map.features[tile.feature],wonder=map.wonders[tile.wonder];tilePosition.textContent=`Tile ${hoverIndex%map.width}, ${Math.floor(hoverIndex/map.width)}`;tileTitle.textContent=`${name(map.terrains[tile.terrain])}${tile.elevation===2?' · Mountain':tile.elevation===1?' · Hills':''}`;tileDetails.textContent=[name(feature),name(wonder),data.riverTouch[hoverIndex]?'River':'',data.lakes[hoverIndex]?'Inferred lake':''].filter(Boolean).join(' · ')||'Open terrain';tileResource.replaceChildren();if(tile.resource!==255){const mark=el('span');mark.innerHTML=resourceSvg(resource||'');tileResource.append(mark,el('span','',`${resource?name(resource):'Unknown resource'} · ${tile.resourceAmount}`));}else tileResource.textContent='No resource';
       const start=mapView==='balance'&&data.starts.find(s=>s.area.includes(hoverIndex));
-      opening.hidden=!start;
-      opening.textContent=start?`P${start.player+1} · ${start.deposits} deposits · land exposure ${start.exposure}/18`:'';
+      const site=mapView==='settlement'&&data.strategy?.destinations.find(s=>s.index===hoverIndex);
+      opening.hidden=!start&&!site;
+      opening.textContent='';
+      if(start){
+        const access=data.strategy?.openings.find(o=>o.index===start.index);
+        opening.textContent=`P${start.player+1} · ${start.deposits} deposits · land exposure ${start.exposure}/18`;
+        if(access){
+          const ways=['land','coast','ocean','unreachable'].filter(k=>access[k]).map(k=>access[k]+' '+k);
+          opening.textContent+=' · Other starts by route '+ways.join(', ');
+        }
+      }else if(site){
+        const label={crossing:'Crossing',harbour:'Harbour',valley:'Freshwater valley',uplands:'Uplands',plains:'Open country'};
+        const route={land:'Overland',coast:'Via coast',ocean:'Via ocean'};
+        opening.textContent=[label[site.kind],route[site.access],site.contested?'Contested':'',site.unoccupied?'No local starts':'',
+          site.deposits+' nearby deposit'+(site.deposits===1?'':'s')].filter(Boolean).join(' · ');
+      }
       const findings=data.issues.get(hoverIndex)||[];tileIssues.hidden=!findings.length;tileIssues.textContent=findings.map(f=>f.detail).join(' ');position();inspector.hidden=false;});
   }
   canvas.addEventListener('pointermove',hover);canvas.addEventListener('pointerup',hover);
@@ -146,6 +170,14 @@
     for(let i=0;i<map.tiles.length;i++){const tile=map.tiles[i],p=center(map,i);if(tile.resource!==255){const resource=map.resources[tile.resource]||'',category=window.V3ExistingRules.mapResourceCategory(resource);if(settings[category]){const image=resourceImage(resource);if(image.complete&&image.naturalWidth){c.fillStyle='#fffdf9e0';c.beginPath();c.arc(p.x,p.y,size*.57,0,Math.PI*2);c.fill();c.drawImage(image,p.x-size/2,p.y-size/2,size,size);}}}
       if(settings.issues&&data.issues.has(i)){hex(c,p.x,p.y);c.strokeStyle='#a15a3f';c.lineWidth=1.5/zoom;c.stroke();}
       if(settings.coordinates&&zoom>=1.3){c.font=`${8/zoom}px sans-serif`;c.fillStyle='#252c40';c.textAlign='center';c.textBaseline='middle';c.fillText(`${i%map.width},${Math.floor(i/map.width)}`,p.x,p.y+5);}
+    }
+    if(mapView==='settlement'&&data.strategy){
+      for(const site of data.strategy.destinations){
+        const {x,y}=center(map,site.index),r=7/zoom;
+        c.beginPath();c.moveTo(x,y-r);c.lineTo(x+r,y);c.lineTo(x,y+r);c.lineTo(x-r,y);c.closePath();
+        c.lineWidth=3/zoom;c.strokeStyle='#fffdf9';c.stroke();
+        c.lineWidth=1.5/zoom;c.strokeStyle='#252c40';c.stroke();
+      }
     }
     for(const start of data.validStarts){if(!settings[start.cityState?'cities':'players'])continue;const p=center(map,start.y*map.width+start.x);c.beginPath();c.arc(p.x,p.y,(start.cityState?6:9)/zoom,0,Math.PI*2);c.fillStyle=start.cityState?'#71816d':'#252c40';c.fill();c.strokeStyle='#f2e8d6';c.lineWidth=1/zoom;c.stroke();c.font=`500 ${10/zoom}px sans-serif`;c.fillStyle='#f2e8d6';c.textAlign='center';c.textBaseline='middle';c.fillText(start.cityState?'•':String(start.player+1),p.x,p.y);}
   }
