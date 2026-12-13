@@ -33,6 +33,7 @@ Runtime code changes also require the Alpine image/container check when the loca
 
 | Feature | Status | Approved scope | Open work |
 |---|---|---|---|
+| [V3 selected area editing](features/v3-area-editing.md) | Specified | Regenerate a selection, try another variation or make specific edits before applying. | Verify actual tile changes, selection boundaries, preview and history, file round trips, interface and builds. |
 | [V3 Quiet accordion and borderless rows](features/v3-quiet-controls.md) | Verified | Right-align dropdown values and choices across Generate, Refine and Layers. Simplify Advanced and keep saved settings visible. | Chrome row activation, menu alignment, saved counts, Reset and Undo passed. 374 domain and 24 rendered tests, lint, types, production, Pages and Alpine passed. |
 | [V3 generation styles](features/v3-generation-styles.md) | Verified | Classic, Strategic and Random in Generate, remembered locally and recorded with each map. | 34 Node and 18 Chrome comparisons matched the originals. 374 tests, 109 audit cases per style, browser checks, production, Pages and Alpine passed. Classic replay depends on the runtime. |
 | [V3 strategic geography](features/v3-strategic-geography.md) | Verified | Connected regions, varied contact and expansion, valuable destinations, terrain-aware deposits and final-map assessment. | 180 matched pairs, 109 audit cases, 371 tests, Chrome replay and editing, production, Pages and Alpine passed. Seven of 150 Balanced maps still had at least a twofold expansion gap. Civ V playtesting remains external. |
