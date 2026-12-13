@@ -44,10 +44,12 @@ export function distributeResources(map: Civ5Map, plan: V3Plan, p: StandardParam
   // Leave some valuable unoccupied districts for the exploration stage.
   const destinations = selectDestinations(map,sites,Math.min(8,p.players + 2));
   const attraction = new Float32Array(map.tiles.length);
+  const overseas = new Uint8Array(map.tiles.length);
   for (const site of destinations) {
     for (const i of reachable(map,graph,site.index,2)) {
       attraction[i] = site.unoccupied ? .36 : site.contested ? .18 + plan.competition * .2 : .23;
       if (i === site.index) attraction[i] *= .3;
+      if (site.unoccupied) overseas[i] = 1;
       if (site.kind === 'harbour') for (const j of graph[i]) if (isWaterTerrain(map,map.tiles[j])) attraction[j] = .2;
     }
   }
@@ -79,12 +81,22 @@ export function distributeResources(map: Civ5Map, plan: V3Plan, p: StandardParam
   const pools = new Map<string,number[]>();
   const desired = .35 + plan.competition * .65;
   const nearby = new Uint8Array(map.tiles.length);
+  const district = new Uint8Array(map.tiles.length);
   let moved = 0;
+  const seen = new Map<number, number>();
   for (const deposit of deposits) {
     const {resource,water:marine} = deposit;
-    const key = resource + '/' + marine;
+    const ordinal = seen.get(resource) ?? 0;
+    if (!marine) seen.set(resource, ordinal + 1);
+    // Give a share of each late resource a chance to follow a sea route.
+    // A single desirable island should not drain the entire mainland.
+    const explore = !marine && ordinal % 3 === 0 && /COAL|ALUMINUM|OIL|URANIUM/.test(map.resources[resource]);
+    const key = resource + '/' + marine + '/' + explore;
     const frontier = order(resource) === 1 && !marine;
     if (!pools.has(key)) {
+      // A remote coalfield or oil deposit can be worth reaching later.
+      // Measure its competition at the first navigable stage, while early
+      // resources and luxuries retain their overland frontier preference.
       const choices = valid[Number(marine)].flatMap(i => {
         const tile = map.tiles[i];
         if (tile.resource !== 255 || !resourcePlacementVerdict(map,{...tile,resource}).valid) return [];
@@ -92,7 +104,11 @@ export function distributeResources(map: Civ5Map, plan: V3Plan, p: StandardParam
         const ecology = habitat(map,i,resource,freshwater);
         // Mineral veins and crops follow different local conditions, even
         // when the competitive frontier is the same for both.
-        const value = (frontier ? -Math.abs(shared[i] - desired) + potential[i] + (approaches.has(i) ? plan.competition * .27 : 0) : 0)
+        let rivalry = shared[i];
+        if (explore && overseas[i] && access.runnerUp[i] >= 0) {
+          rivalry = 2 * access.nearest[i] / Math.max(1, access.nearest[i] + access.runnerUp[i]);
+        }
+        const value = (frontier ? -Math.abs(rivalry - desired) + potential[i] + (approaches.has(i) ? plan.competition * .27 : 0) : 0)
           + (frontier ? .32 : .62) * ecology + contrast * .21 * vein + attraction[i]
           + tie() * .51 - Number(lakes[i]) * .55 - Number(access.access[i] === 3) * .8;
         return [{i,value}];
@@ -107,7 +123,8 @@ export function distributeResources(map: Civ5Map, plan: V3Plan, p: StandardParam
     for (let k = 0; k < pool.length && examined < 24; k++) {
       const i = pool[k];
       if (map.tiles[i].resource !== 255) continue;
-      const cost = examined++ + nearby[i] * 10;
+      const crowding = Math.max(0, district[i] - 2 - contrast);
+      const cost = examined++ + nearby[i] * 10 + crowding * 4;
       if (cost < bestCost) { best = k; bestCost = cost; }
       if (bestCost <= examined) break;
     }
@@ -116,6 +133,7 @@ export function distributeResources(map: Civ5Map, plan: V3Plan, p: StandardParam
     map.tiles[i].resource = resource;
     map.tiles[i].resourceAmount = deposit.amount;
     for (const j of graph[i]) nearby[j]++;
+    if (!marine) for (const j of reachable(map,graph,i,2)) district[j]++;
     moved += Number(i !== deposit.original);
   }
   return moved;

@@ -153,3 +153,30 @@ test('A contact preference can yield to a better shore on a crowded archipelago'
     assert.ok(assessment.starts.every(s => s.earlyStrategicUnits === 4 && s.luxury === 1));
   }
 });
+
+test('An empty island can attract a late resource beyond a shared overland frontier', async () => {
+  const { distributeResources } = await import('../lib/v3/ecology.ts');
+  const { normalizeV3Request } = await import('../lib/v3/request.ts');
+  const { compileV3Plan } = await import('../lib/v3/plan.ts');
+  const map = fixture(40, 20);
+  map.resources = ['RESOURCE_COAL'];
+  map.startLocations = [4, 35].map((x, player) => ({ x, y: 4, player, team: player, playable: true, cityState: false, civilization: '', leader: '' }));
+  map.tiles.forEach((t, i) => {
+    const x = i % 40, y = Math.floor(i / 40);
+    if (y >= 10) {
+      if (y >= 13 && x >= 15 && x <= 24) t.elevation = 1;
+      else t.terrain = 0;
+    } else if (y === 5 && x >= 15 && x <= 24) {
+      t.resource = 0;
+      t.resourceAmount = 4;
+    }
+  });
+  const request = normalizeV3Request({ mode: 'STANDARD', parameters: { competition: 'INTENSE' } }, 'overseas');
+  assert.ok(request.mode === 'STANDARD');
+  distributeResources(map, compileV3Plan(request), request.parameters);
+  const coal = map.tiles.filter(t => t.resource === 0);
+  assert.equal(coal.length, 10);
+  assert.ok(coal.some(t => t.elevation === 1));
+  assert.ok(coal.some(t => t.elevation === 0));
+  assert.ok(coal.every(t => t.terrain === 2 && t.resourceAmount === 4));
+});
