@@ -44,7 +44,6 @@
   --choice-inset:max(0px,calc(8px * var(--field-scale) - 4px));
   position:fixed;
   z-index:60;
-  width:max-content;
   padding:3px;
   border:1px solid var(--line);
   border-radius:8px;

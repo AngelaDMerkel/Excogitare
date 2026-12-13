@@ -36,12 +36,11 @@
     if(!visible(active)){close();return;}
     const anchor=active.button.getBoundingClientRect(),scroller=active.button.closest('.panel-scroll,.layer-popover')?.getBoundingClientRect();
     if(scroller&&(anchor.bottom<scroller.top||anchor.top>scroller.bottom)){close();return;}
-    // Grow towards the label for long choices. The field's right edge stays
-    // fixed even when the sidebar is scaled or the menu opens upwards.
+    // Wrap long choices inside the value column. Only very short windows
+    // need the readable minimum width when the sidebar scales down.
     const right=Math.min(anchor.right,innerWidth-12);
     menu.style.right=`${innerWidth-right}px`;
-    menu.style.minWidth=`${Math.min(anchor.width,right-12)}px`;
-    menu.style.maxWidth=`${right-12}px`;
+    menu.style.width=`${Math.min(Math.max(anchor.width,128),right-12)}px`;
     menu.style.maxHeight='';
     const height=menu.offsetHeight,below=innerHeight-anchor.bottom-18,above=anchor.top-18;
     const up=height>below&&above>below,room=Math.max(0,up?above:below);

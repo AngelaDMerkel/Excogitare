@@ -37,6 +37,7 @@ async function openRow(selector) {
     const value = textRight(button.querySelector('.select-value'));
     return {
       popup: right(button) - right(menu),
+      width: Math.max(button.getBoundingClientRect().width, 128) - menu.getBoundingClientRect().width,
       check: right(button.querySelector('.select-arrow svg')) - right(selected.querySelector('.select-check svg')),
       choices: Math.max(...Array.from(menu.querySelectorAll('.select-option-name'), name => Math.abs(textRight(name) - value))),
     };
