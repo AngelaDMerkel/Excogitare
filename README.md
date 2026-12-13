@@ -14,13 +14,19 @@ Generation and editing run locally in your browser. No account is required.
 
 Start with **Randomise all** to discover a world. It chooses fresh Standard settings, generates the map, then shows the chosen values so you can make small adjustments. **Generate** keeps your settings and creates another map.
 
-Standard chooses a map type that fits your settings. Open **Map details** to see the model, seed and which starts are connected by land. In the map above, three players share the eastern mainland. The fourth has the western shore to explore before crossing the sea.
+Choose **Generation style** above Players. The choice applies to the next roll and stays selected when you use Randomise all or reopen the app in this browser.
+
+- **Classic** is the default. It preserves the earlier V3 approach to climate, starting positions and resources.
+- **Strategic** favours distinct climate regions, varied groups of neighbours and resources suited to the terrain. It weighs room to expand when choosing balanced starts.
+- **Random** picks Classic or Strategic for each new seed. **Map details** shows which one made the map.
+
+Standard chooses a map type that fits your settings. In the map above, three players share the eastern mainland. The fourth has the western shore to explore before crossing the sea.
 
 | Land and Sea Maze | Rift Lattice | Colliding Plates |
 |---|---|---|
 | ![Connected land and branching bays](docs/images/v3-world-maze.jpg) | ![Ocean channels between irregular shores](docs/images/v3-world-rifts.jpg) | ![Continental terrain and ridges](docs/images/v3-world-plates.jpg) |
 
-*These three rolls and the map above use the same Standard controls.*
+*These three rolls and the map above use Strategic with identical Standard settings.*
 
 | Control | What it changes |
 |---|---|
@@ -37,13 +43,13 @@ Standard chooses a map type that fits your settings. Open **Map details** to see
 | **Starts** | Balanced or Asymmetric opening resources. Randomise all uses Balanced. |
 | **Climate** | The world's temperature, from cold to hot. |
 
-**Balanced** matches early resource budgets within three land steps of each planned start. It also favours comparable room to expand within six steps. **Asymmetric** pairs sheltered, resource-poor positions with richer openings that have more accessible approaches. Both retain iron and horses. Unpaired positions keep the balanced budget. In **Layers → Starting balance**, hover over an opening to see its deposits and land exposure. The exposure score counts reachable tiles within two steps, with rough ground counting half. It excludes naval threats.
+**Balanced** matches early resource budgets within three land steps of each planned start. **Asymmetric** pairs sheltered, resource-poor positions with richer openings that have more accessible approaches. Both retain iron and horses. Unpaired positions keep the balanced budget. In **Layers → Starting balance**, hover over an opening to see its deposits and land exposure. The exposure score counts reachable tiles within two steps, with rough ground counting half. It excludes naval threats.
 
-For dry extremes, try **Hot**, **Minimal** water and **Harsh** challenge. For a mix of sea lanes and contested shores, try **High** water, **High** isolation and **Dramatic** regional variety. Look for mineral deposits in the uplands, pastures on open ground and city-states near passes. An island with no starting players may hold coal, oil or aluminium.
+For dry extremes, try **Hot**, **Minimal** water and **Harsh** challenge. For a mix of sea lanes and contested shores, try **High** water, **High** isolation and **Dramatic** regional variety. With Strategic, look for mineral deposits in the uplands, pastures on open ground and city-states near passes. An island with no starting players may hold coal, oil or aluminium.
 
 In **Inland Sea Crossroads**, water spreads through low ground. The remaining divides create narrow sea passages and potential canal sites. Use **Layers → Movement** to inspect the land approaches. On narrow maps or at high water levels, the generator can fit fewer basins.
 
-**Map details** shows the seed, premise and assessment notes. **Use this map’s settings** loads a generated snapshot’s source Standard or Advanced controls for another roll with a fresh seed. **Undo settings change** restores your previous drafts until you edit the controls. Refine edits are separate from those source settings. While a map is being built, **Cancel generation** preserves your current map.
+**Map details** shows the generator, seed and assessment notes. Restoring a snapshot leaves your controls alone. **Use this map’s settings** loads its actual generation style and Standard or Advanced settings for a fresh roll. **Undo settings change** restores your previous drafts until you edit the controls. Refine edits are separate from those source settings. While a map is being built, **Cancel generation** preserves your current map.
 
 ## Advanced options
 
@@ -51,7 +57,7 @@ In **Inland Sea Crossroads**, water spreads through low ground. The remaining di
 
 *Choose a map type and engine, then open the sections below to customize the world.*
 
-Expand **Advanced options** inside Generate to replace the Standard controls. Collapse it to return. Both sets of settings are retained; Generate uses the visible editor.
+Expand **Advanced options** inside Generate to replace the Standard controls. Collapse it to return. The style stays visible in both editors. Advanced keeps your chosen engine and map type. **World character** is a separate setting.
 
 - **World:** choose from four engines—Excogitare, Eccentric, Physical and Polis—and 33 map types. Set world character, geographic scale and modifiers, or leave choices on **Automatic**.
 - **Shape and climate:** adjust wrapping, pole orientation, water and mountain percentages, world age, rainfall, rivers and terrain archetypes. Additional controls depend on the engine.
@@ -59,7 +65,7 @@ Expand **Advanced options** inside Generate to replace the Standard controls. Co
 - **Wonders and sites:** adjust natural wonders, barbarian camps and ancient ruins.
 - **Seed and effort:** enter a seed to repeat a setup with the same settings and generator version, or change generation effort.
 
-New rolls check both sides of the coastline, including inland water. If a combination cannot produce a valid map, the current map stays open. Earlier snapshots retain their original terrain. A seed may produce a different map after a generator update.
+New rolls check both sides of the coastline, including inland water. If a combination cannot produce a valid map, the current map stays open. Earlier snapshots retain their original terrain. A seed may produce a different map after a generator update. Classic also depends on the browser’s sorting behaviour. Keep a snapshot or download to preserve an exact result.
 
 Use **Reset advanced** to return its choices to Automatic. Standard settings remain available when you collapse the section.
 
