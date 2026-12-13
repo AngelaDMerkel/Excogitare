@@ -3224,7 +3224,7 @@ export function generateEccentricGeography(
     let feature = 255;
     const featureNoise = hashNoise(subregions[index], index, seed + 1201);
     const climateAnchor = tileClimateAnchors[index];
-    if (!land && scaledPoleProximity(x, y, width, height, options.projectionType, scale, seed + 37) > 0.86 && featureNoise > 0.34) feature = 3;
+    if (!land && !terrainBasins?.approaches.has(index) && scaledPoleProximity(x, y, width, height, options.projectionType, scale, seed + 37) > 0.86 && featureNoise > 0.34) feature = 3;
     else if (land && elevations[index] < 2 && terrain !== 4 && terrain !== 6 && climateAnchor?.jungle && temperatures[index] > 0.66 && moistures[index] > 0.62 && featureNoise > 0.19) feature = 1;
     else if (land && elevations[index] === 0 && terrain === 2 && climateAnchor?.marsh && moistures[index] > 0.74 && featureNoise > 0.34) feature = 2;
     else if (land && elevations[index] < 2 && terrain !== 4 && terrain !== 6 && climateAnchor?.forest && moistures[index] > 0.48 && featureNoise > (options.eccentricExtreme === "ARBOREA" ? 0.06 : 0.3)) feature = 0;
@@ -3512,7 +3512,7 @@ export function generateEccentricGeography(
           && supportTiles.some((index) => sourceRegion.has(index) || hexNeighbors(index, width, height, wraps).some((neighbor) => sourceRegion.has(neighbor))),
         supportTileCount: supportTiles.length,
       } : {};
-      const detectorRecognized = Boolean(realizedTiles) && (path.kind === "NARROW_STRAIT" || path.kind === "CANAL_ISTHMUS");
+      const detectorRecognized = !terrainBasins && Boolean(realizedTiles) && (path.kind === "NARROW_STRAIT" || path.kind === "CANAL_ISTHMUS");
       const kind = path.kind === "NARROW_STRAIT" && detectorRecognized ? "STRAIT" as const : "NARRATIVE_PATH" as const;
       return [{ id: `narrative-${path.id}`, semanticId: `narrative:${path.id}`, name: path.kind.replaceAll("_", " ").toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase()), kind, tileIndices, neighbors: [`narrative-${path.from}`, `narrative-${path.to}`], attributes: { nativeNarrative: true, grammarFamily: graphPlan.grammarFamily, relationship: path.kind, role: path.kind, effect: path.effect, from: path.from, to: path.to, strength: path.strength, detectorRecognized, ...peninsulaAttributes } }];
     }),
@@ -3600,7 +3600,9 @@ export function generateEccentricGeography(
   if (terrainBasins && basinPlanV3) {
     // Retain the flood partitions and their actual saddle sites. The legacy
     // partitioner would resample the shores and could alter the finished mask.
-    const { cuts, shores } = terrainBasins;
+    const { cuts, shores, approaches } = terrainBasins;
+    if (approaches.size) identities.push({ id: "inland-water-approaches", kind: "NARRATIVE_PATH",
+      name: "Navigable approaches", tileIndices: [...approaches], attributes: { effect: "WATER_PATH", role: "BASIN_APPROACHES" } });
     const seas = basinPlanV3.regions.filter(region => region.role === "GREAT_INLAND_SEA" && narrativeReservations.realizedRegionTiles.get(region.id)?.length);
     nativeNarrativeObjects = nativeNarrativeObjects.flatMap((object): GeographicObject[] => {
       const role = object.attributes?.role;

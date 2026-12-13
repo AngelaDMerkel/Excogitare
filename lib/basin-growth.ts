@@ -214,5 +214,24 @@ export function growBasins(options: BasinOptions) {
   if (hard?.some((fixed, i) => fixed >= 0 && mask[i] !== Boolean(fixed))) {
     throw new Error('The selected water budget cannot retain the protected geography.');
   }
-  return { mask, cuts, shores, owner, resistance, basinCount: anchors.length };
+  // Keep a short approach in each actual basin free of ice. Following the
+  // flooded component handles bends and protects both canal banks without
+  // clearing a circular area or opening water through land.
+  const approaches = new Set<number>();
+  for (const [id, i] of cuts) {
+    for (const side of shores.get(id)!) {
+      const queue = graph[i].filter(j => owner[j] === side);
+      const seen = new Set(queue);
+      for (const j of queue) {
+        if (seen.size >= 16) break;
+        for (const k of graph[j]) if (owner[k] === side && !seen.has(k)) {
+          seen.add(k);
+          queue.push(k);
+        }
+      }
+      for (const j of seen) approaches.add(j);
+    }
+    if (!mask[i]) approaches.add(i);
+  }
+  return { mask, cuts, shores, owner, resistance, approaches, basinCount: anchors.length };
 }

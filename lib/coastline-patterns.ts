@@ -32,7 +32,7 @@ export function shorelineReflection(map: Geometry, coast: number[], land: boolea
  * centre as well as width so a row of unrelated peninsulas isn't a channel.
  * Map edges never stand in for a bank. */
 export function uniformCorridor(map: Geometry, land: boolean[]) {
-  const { width, height, wraps } = map;
+  const { width, wraps } = map;
   let longest = 0;
   for (let direction = 0; direction < 3; direction++) {
     const lines = new Map<number, Map<number, boolean>>();

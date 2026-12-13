@@ -101,3 +101,15 @@ test('Physical inland drainage grows a connected sea within an irregular shore',
   assert.ok(water[0].length >= map.tiles.length * .2);
   assert.ok(provenance.assessment.coastlines.components.some(c => c.kind === 'water' && c.broadRadiusSpread > .18));
 });
+
+test('Local ice preserves the navigable approaches to both sides of a saddle', () => {
+  for (const i of [5, 12, 13]) {
+    const { map } = generateV3({ mode: 'ADVANCED', seed: 'crossroads-review-' + i,
+      options: { engine: 'ECCENTRIC', preset: 'SHATTERED_BASINS', size: 'TINY',
+        players: 2 + i % 3, cityStates: 2, geometry: i === 12 ? 'STANDARD' : 'WIDE', waterPercent: 68 + i % 8 * 2 } });
+    const passages = map.structure!.objects.find(o => o.attributes?.role === 'BASIN_APPROACHES')!;
+    assert.ok(passages.tileIndices.length >= 16);
+    assert.ok(passages.tileIndices.every(j => map.tiles[j].terrain < 2 && map.features[map.tiles[j].feature] !== 'FEATURE_ICE'));
+    assert.ok(routeControl(map).sea.size > 0);
+  }
+});
