@@ -14,9 +14,9 @@ Generation and editing run locally in your browser. No account is required.
 
 Start with **Randomise all** to discover a world. It chooses fresh Standard settings, generates the map, then shows the chosen values so you can make small adjustments. **Generate** keeps your settings and creates another map.
 
-Standard chooses a map type that fits your settings. Generate again with the same controls and you may discover a very different world. Open **Map details** to see the model and seed behind a roll.
+Standard chooses a map type that fits your settings. Open **Map details** to see the model, seed and which starts are connected by land. In the map above, three players share the eastern mainland. The fourth has the western shore to explore before crossing the sea.
 
-| Land and Sea Maze | Rift Lattice | Dynamic Earth |
+| Land and Sea Maze | Rift Lattice | Colliding Plates |
 |---|---|---|
 | ![Connected land and branching bays](docs/images/v3-world-maze.jpg) | ![Ocean channels between irregular shores](docs/images/v3-world-rifts.jpg) | ![Continental terrain and ridges](docs/images/v3-world-plates.jpg) |
 
@@ -37,9 +37,9 @@ Standard chooses a map type that fits your settings. Generate again with the sam
 | **Starts** | Balanced or Asymmetric opening resources. Randomise all uses Balanced. |
 | **Climate** | The world's temperature, from cold to hot. |
 
-**Balanced** matches early resource budgets within three land steps of each planned start. **Asymmetric** pairs sheltered, resource-poor positions with richer openings that have more accessible approaches. Both retain iron and horses. Unpaired positions keep the balanced budget. In **Layers → Starting balance**, hover over an opening to see its deposits and land exposure. The exposure score counts reachable tiles within two steps, with rough ground counting half. It excludes naval threats.
+**Balanced** matches early resource budgets within three land steps of each planned start. It also favours comparable room to expand within six steps. **Asymmetric** pairs sheltered, resource-poor positions with richer openings that have more accessible approaches. Both retain iron and horses. Unpaired positions keep the balanced budget. In **Layers → Starting balance**, hover over an opening to see its deposits and land exposure. The exposure score counts reachable tiles within two steps, with rough ground counting half. It excludes naval threats.
 
-For dry extremes, try **Hot**, **Minimal** water and **Harsh** challenge. For a mix of sea lanes and contested shores, try **High** water and **Dramatic** regional variety. Wind, rain shadows and distance from the coast shape the result.
+For dry extremes, try **Hot**, **Minimal** water and **Harsh** challenge. For a mix of sea lanes and contested shores, try **High** water, **High** isolation and **Dramatic** regional variety. Look for mineral deposits in the uplands, pastures on open ground and city-states near passes. An island with no starting players may hold coal, oil or aluminium.
 
 In **Inland Sea Crossroads**, water spreads through low ground. The remaining divides create narrow sea passages and potential canal sites. Use **Layers → Movement** to inspect the land approaches. On narrow maps or at high water levels, the generator can fit fewer basins.
 
@@ -122,7 +122,15 @@ Drag the canvas to pan and scroll to zoom. Choose **Layers** above the snapshots
 - **Starts & landmarks** shows planned player starts, city-state starts and natural wonders.
 - **Guides** adds a hex grid, coordinates when zoomed in, and supported placement issues.
 
-Hover over the map for tile details and resource quantities; the popup disappears when you move away. **Map view** offers Movement, Freshwater, Settlement potential and Starting balance views. Movement and settlement are terrain estimates; balance compares reachable opening terrain rather than predicting game outcomes. Small enclosed coastal water bodies are inferred as lakes. Starting balance requires at least two valid player starts.
+Hover over any tile for terrain and resource quantities. Use **Map view** to explore routes and settlement choices.
+
+![Settlement potential marking a contested freshwater valley with eight nearby deposits](docs/images/v3-expansion-sites.jpg)
+
+- **Settlement potential** shades terrain reachable within three land steps. With planned starts, diamonds mark potential expansion sites. Hover over one to see the terrain, the earliest route from any start and deposits within two land steps. A contested site has two players with similar travel distances.
+- **Starting balance** needs at least two player starts. Hover over a starting region to see how many other players can be reached by land, along the coast or across deep water. Each player counts once, by the earliest available route.
+- **Movement** estimates terrain costs. **Freshwater** highlights rivers, oases and small enclosed coastal waters inferred to be lakes.
+
+These views estimate geographic opportunities. Actual travel times, city placement and outcomes depend on the game.
 
 Use the right-facing arrow, press **Escape** or click outside the drawer to return to history. If the Map view list is open, the first **Escape** closes the list. Display controls do not change the saved map.
 
