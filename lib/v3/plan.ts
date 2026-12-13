@@ -1,3 +1,4 @@
+import { insanityLandscape, type Regime } from './insanity-plan.ts';
 import type { ContactPlan } from './contact.ts';
 import { narrativeProfile } from '../narrative-map-types.ts';
 import { DEFAULT_GENERATION_OPTIONS, MAP_PRESETS, resolveMapDimensions, type MapGenerationOptions, type MapPresetId } from '../map-generator.ts';
@@ -7,7 +8,7 @@ import { advancedRecipe, choose, randomStream, type V3Request, type StandardPara
 import { deterministicPassSeed } from '../generation-pass-graph.ts';
 import { noise } from './spatial.ts';
 import { HEX_ROW_HEIGHT } from '../generation-space.ts';
-export type V3Plan = { contact: ContactPlan; asymmetric: boolean; version: 1; seed: string; premise: string; isolationMechanism: 'OPEN' | 'OCEAN' | 'PASSES' | 'DRY_INTERIOR'; recipe: GenerationRecipe; homelands: { x: number; y: number }[]; minimumOpeningLand: number; resourceFloor: number; competition: number; isolationStrength: number };
+export type V3Plan = { regime?: Regime; contact: ContactPlan; asymmetric: boolean; version: 1; seed: string; premise: string; isolationMechanism: 'OPEN' | 'OCEAN' | 'PASSES' | 'DRY_INTERIOR'; recipe: GenerationRecipe; homelands: { x: number; y: number }[]; minimumOpeningLand: number; resourceFloor: number; competition: number; isolationStrength: number };
 // A continuous affinity keeps neighbouring settings related, with a
 // repeatable weighted choice among every compatible native model.
 function selectFoundation(p: StandardParameters, seed: string, water: number, peaks: number, competition: number, contact: ContactPlan | undefined, exclude: Set<MapPresetId>) {
@@ -58,7 +59,9 @@ function selectFoundation(p: StandardParameters, seed: string, water: number, pe
 }
 
 export function compileV3Plan(request: V3Request, exclude = new Set<MapPresetId>()): V3Plan {
-  if (request.mode === 'ADVANCED') { const recipe = advancedRecipe(request); return { version: 1, contact: 'NATIVE', asymmetric: false, seed: request.seed, premise: MAP_PRESETS.find(p => p.id === recipe.mapType)!.label, isolationMechanism: recipe.settings.waterPercent > 60 ? 'OCEAN' : 'OPEN', recipe, homelands: [], minimumOpeningLand: 7, resourceFloor: 1, competition: .5, isolationStrength: .5 }; }
+  const regime = request.generationStyle === 'INSANITY' ? insanityLandscape(request.seed).regime : undefined;
+  const identity = (label: string) => regime ? { regime, premise: regime + ' · ' + label } : { premise: label };
+  if (request.mode === 'ADVANCED') { const recipe = advancedRecipe(request); return { version: 1, contact: 'NATIVE', asymmetric: false, seed: request.seed, ...identity(MAP_PRESETS.find(p => p.id === recipe.mapType)!.label), isolationMechanism: recipe.settings.waterPercent > 60 ? 'OCEAN' : 'OPEN', recipe, homelands: [], minimumOpeningLand: 7, resourceFloor: 1, competition: .5, isolationStrength: .5 }; }
   const p = request.parameters, random = randomStream(request.seed, 'plan');
   const waterLevel = ['MINIMAL', 'LOW', 'MODERATE', 'HIGH', 'OCEANIC'].indexOf(p.water);
   // Relative controls span a band. Native topology and the seed decide the
@@ -86,6 +89,14 @@ export function compileV3Plan(request: V3Request, exclude = new Set<MapPresetId>
   if (p.openings === 'ASYMMETRIC') options.polisSymmetry = 'ASYMMETRIC';
   if (p.climate === 'HOT' && water <= 28) options.rainfall = 'ARID';
   if (preset.riverDensity) options.riverDensity = preset.riverDensity;
+  if (regime) {
+    options.style = 'FANTASTICAL';
+    options.fantasticality = 'UNBOUND';
+    options.plateActivity = 'VIOLENT';
+    options.regionClimateLogic = 'INFLUENCED';
+    if (regime === 'Cloud forests') { options.rainfall = 'WET'; options.riverDensity = 'DENSE'; }
+    if (regime === 'Salt wastes') { options.rainfall = 'ARID'; options.riverDensity = 'SPARSE'; }
+  }
   const { width, height } = resolveMapDimensions(options.size, options.geometry), homelands: V3Plan['homelands'] = [];
   // Farthest-point sampling supplies varied starting regions, not a fixed ring.
   const spread = 1 - competition * .23 + (isolation - .5) * .16;
@@ -94,7 +105,7 @@ export function compileV3Plan(request: V3Request, exclude = new Set<MapPresetId>
     const distance = (point: { x: number; y: number }) => homelands.length ? Math.min(...homelands.map(other => Math.hypot(point.x - other.x, (point.y - other.y) * HEX_ROW_HEIGHT))) : 1;
     candidates.sort((a, b) => distance(b) - distance(a)); homelands.push(candidates[0]);
   }
-  return { version: 1, contact, asymmetric: p.openings === 'ASYMMETRIC', seed: request.seed, premise: preset.label, isolationMechanism: mechanism, recipe: generationRecipeFromOptions(options), homelands, minimumOpeningLand: p.challenge === 'GENTLE' ? 15 : 12, resourceFloor: p.challenge === 'GENTLE' ? 3 : p.challenge === 'HARSH' ? 1 : 2, competition, isolationStrength: isolation };
+  return { version: 1, contact, asymmetric: p.openings === 'ASYMMETRIC', seed: request.seed, ...identity(preset.label), isolationMechanism: mechanism, recipe: generationRecipeFromOptions(options), homelands, minimumOpeningLand: p.challenge === 'GENTLE' ? 15 : 12, resourceFloor: p.challenge === 'GENTLE' ? 3 : p.challenge === 'HARSH' ? 1 : 2, competition, isolationStrength: isolation };
 }
 export function homelandConstraints(plan: V3Plan): GenerationConstraintPayload | undefined {
   if (!plan.homelands.length) return undefined;

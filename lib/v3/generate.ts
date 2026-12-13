@@ -39,7 +39,9 @@ export function generateV3(input: unknown, seed?: string, control: V3Control = {
     }
     changeModel = false;
     try {
-      const candidateSeed = `${request.seed}:v3:geography:${candidate}`;
+      const candidateSeed = plan.regime
+        ? `${request.seed}:v3:insanity:${candidate}`
+        : `${request.seed}:v3:geography:${candidate}`;
       const recipe = { ...plan.recipe, settings: { ...plan.recipe.settings, seed: candidateSeed } };
       let native: EngineNarrativeStageSnapshot | undefined;
       notify('GEOGRAPHY', 'Shaping land and water', candidate);
@@ -66,6 +68,7 @@ export function generateV3(input: unknown, seed?: string, control: V3Control = {
       const stages = classic
         ? ['plan', 'sea-level', 'foundation', 'homelands', 'climate', 'starts', 'frontiers', 'districts', 'wind', 'runoff', 'balance', 'name']
         : ['plan', 'contact', 'sea-level', 'foundation', 'homelands', 'climate', 'advantages', 'starts', 'frontiers', 'districts', 'regions', 'wind', 'runoff', 'balance', 'name'];
+      if (plan.regime) stages.push('insanity:regime', 'insanity:faults', 'insanity:drainage');
       const passSeeds = Object.fromEntries(stages.map(pass => [pass, deterministicPassSeed(request.seed, `V3:${pass}`, 1)]));
       const result: V3Result = { map, provenance: { version: GENERATOR_VERSIONS[request.generationStyle], state: 'CURRENT', request, inputHash: generationInputHash(request), plan, climate: surfaced.climate, balance: balanced.changes, assessment, candidate, passSeeds } };
       // Both styles expose the same read-only map analysis. Classic retains

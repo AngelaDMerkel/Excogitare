@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createDemoMap } from '../lib/civ5-map.ts';
+import { createDemoMap, parseCiv5Map, serializeCiv5Map } from '../lib/civ5-map.ts';
+import { generateV3 } from '../lib/v3/generate.ts';
+import { normalizeV3Request } from '../lib/v3/request.ts';
+import { reconstructCiv5RiverEdgeSystems } from '../lib/rivers.ts';
 import { adjacency } from '../lib/v3/spatial.ts';
 import { extremeClimate, faultFields, reshapeCoasts } from '../lib/v3/insanity.ts';
 import { insanityLandscape } from '../lib/v3/insanity-plan.ts';
@@ -41,4 +44,62 @@ test('Insanity climates respond to real shorelines and ridges', () => {
   assert.ok(mean(moisture,47) > mean(moisture,39) + .25);
   const regimes = new Set(Array.from({ length: 64 }, (_,i) => insanityLandscape('variety-' + i).regime));
   assert.equal(regimes.size, 6);
+});
+
+test('Surprise is local to Insanity, preserves overrides and replays the same landscape', () => {
+  const input = { mode: 'STANDARD', generationStyle: 'INSANITY', parameters: {
+    water: 'SURPRISE', mountains: 'NONE', players: 2, size: 'TINY', geometry: 'WIDE',
+  } };
+  const request = normalizeV3Request(input, 'insanity-3');
+  assert.ok(request.mode === 'STANDARD');
+  assert.deepEqual(request.surprise, ['water', 'climate']);
+  assert.deepEqual(normalizeV3Request(structuredClone(request)), request);
+  assert.equal(request.parameters.mountains, 'NONE');
+  assert.throws(() => normalizeV3Request({ ...input, generationStyle: 'CLASSIC' }, 'test'), /water/);
+  assert.throws(() => normalizeV3Request({ ...input, surprise: ['players'] }, 'test'), /Surprise/);
+  const { map, provenance } = generateV3(request);
+  assert.equal(provenance.assessment.mountainPercent, 0);
+  assert.equal(provenance.assessment.starts.length, 2);
+  assert.ok(map.width > map.height);
+  assert.deepEqual(generateV3(input, 'insanity-3').map.tiles, map.tiles);
+});
+
+test('Insanity on the same Standard controls produces contrasting worlds with legal, balanced openings', () => {
+  const seen = new Set<string>();
+  const water: number[] = [];
+  for (const i of [0, 1, 2, 3, 5, 7]) {
+    const { map, provenance: p } = generateV3({ mode: 'STANDARD', generationStyle: 'INSANITY' }, 'insanity-' + i);
+    assert.equal(p.version, '7');
+    assert.ok(p.plan.regime && p.plan.premise.includes(p.plan.regime));
+    seen.add(p.plan.regime);
+    water.push(p.assessment.waterPercent);
+    assert.ok(p.assessment.accepted && p.assessment.coastlines.accepted);
+    assert.ok(p.climate.reshapedTiles && p.climate.reshapedTiles > 0);
+    assert.ok(p.assessment.starts.every(s => s.earlyStrategicUnits === 4 && s.bonus === 2 && s.luxury === 1));
+    for (const r of reconstructCiv5RiverEdgeSystems(map)) {
+      assert.ok(r.directedToOutlet && r.acyclic && !r.deadEndVertices.length && !r.waterInteriorVertices.length);
+    }
+    const parsed = parseCiv5Map(serializeCiv5Map(map), map.name);
+    assert.deepEqual(parsed.tiles.map(t => [t.terrain,t.elevation,t.resource,t.feature,t.river]),
+      map.tiles.map(t => [t.terrain,t.elevation,t.resource,t.feature,t.river]));
+  }
+  assert.equal(seen.size, 6);
+  assert.ok(Math.max(...water) - Math.min(...water) > 65);
+});
+
+test('Advanced Insanity preserves its explicit native controls and has an independent replay', () => {
+  const input = { mode: 'ADVANCED', generationStyle: 'INSANITY', options: {
+    seed: 'insanity-3', engine: 'PHYSICAL', preset: 'DYNAMIC_EARTH', size: 'TINY',
+    players: 3, cityStates: 1, waterPercent: 52, mountainPercent: 15, wrapType: 'EAST_WEST',
+  } };
+  const { map, provenance } = generateV3(input);
+  assert.equal(provenance.plan.recipe.mapType, 'DYNAMIC_EARTH');
+  assert.equal(provenance.plan.recipe.engine, 'PHYSICAL');
+  assert.ok(map.wraps);
+  assert.equal(map.startLocations.length, 4);
+  assert.ok(Math.abs(provenance.assessment.waterPercent - 52) < .1);
+  assert.equal(provenance.climate.reshapedTiles, 0);
+  assert.ok(provenance.climate.changedTiles > 0);
+  assert.deepEqual(generateV3(provenance.request).map.tiles, map.tiles);
+  assert.notDeepEqual(generateV3({ ...input, generationStyle:'STRATEGIC' }).map.tiles, map.tiles);
 });
