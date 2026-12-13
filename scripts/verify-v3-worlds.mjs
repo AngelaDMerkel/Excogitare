@@ -38,6 +38,33 @@ try {
   await wait();
   const height = async () => (await page.locator('.panel').boundingBox()).height;
   const initial = await height();
+  // Exercise the original Randomise roll through the bundled worker.
+  await page.evaluate(() => {
+    const generate = window.V3Generator.generate;
+    window.V3Generator.generate = (...args) => {
+      const uuid = crypto.randomUUID;
+      crypto.randomUUID = () => '6ee2727c-3fe8-46b7-932f-e0fdaba5ffbd';
+      try { return generate(...args); } finally {
+        crypto.randomUUID = uuid;
+        window.V3Generator.generate = generate;
+      }
+    };
+  });
+  await click('#randomise-all');
+  await wait();
+  const serializeAster = await download();
+  const aster = parseCiv5Map(serializeAster, 'aster.Civ5Map');
+  assert.equal(aster.name, 'Aster Shores');
+  assert.match(aster.description, /Inland Sea Crossroads/);
+  assert.equal(aster.tiles.filter(t => t.terrain < 2).length, 7475);
+  assert.ok(routeControl(aster).sea.size > 0);
+  const coast = await page.evaluate(() => current.v3.assessment.coastlines);
+  assert.ok(coast.accepted && coast.components.some(c => c.kind === 'land' && c.boundary));
+  assert.ok(coast.components.filter(c => c.kind === 'water' && !c.boundary && c.tiles > 800).length >= 2);
+  await screenshot('aster-shores');
+  await page.reload({ waitUntil: 'networkidle' });
+  await wait();
+  assert.deepEqual(await download(), serializeAster);
   await page.evaluate(() => {
     const seeds = ['world-sample-0','world-sample-4','world-sample-6','world-sample-3','world-sample-2','world-sample-5'];
     const generate = window.V3Generator.generate;
