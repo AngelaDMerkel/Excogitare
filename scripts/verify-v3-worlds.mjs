@@ -24,8 +24,8 @@ const download = async () => {
   const b = await readFile(await (await done).path());
   return b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
 };
-const screenshot = async name => {
-  await page.mouse.move(2, 2);
+const screenshot = async (name, keepHover = false) => {
+  if (!keepHover) await page.mouse.move(2, 2);
   if (process.argv[3]) {
     await page.locator('#toast').waitFor({ state: 'hidden' });
     await page.screenshot({ path: process.argv[3] + '/' + name + '.jpg', quality: 91 });
@@ -66,6 +66,25 @@ try {
   await page.reload({ waitUntil: 'networkidle' });
   await wait();
   assert.deepEqual(await download(), serializeAster);
+  // Model the shape of an older history entry in this isolated browser.
+  // Reopening must use the stored tiles even when strategy is absent.
+  await page.evaluate(async () => {
+    const old = structuredClone(current);
+    old.v3.version = '5';
+    delete old.v3.assessment.strategy;
+    await historyStore.add(old);
+  });
+  await page.reload({ waitUntil: 'networkidle' });
+  await wait();
+  assert.match(await page.locator('#generation-summary').textContent(), /earlier generator/);
+  await click('#layers-button');
+  await choose('#menu-layer-map-view', 'settlement');
+  await page.keyboard.press('Escape');
+  await page.getByText('◇ Expansion site', { exact: true }).waitFor();
+  assert.deepEqual(await download(), serializeAster);
+  await click('#layers-button');
+  await choose('#menu-layer-map-view', 'normal');
+  await page.keyboard.press('Escape');
   await page.evaluate(() => {
     const seeds = ['world-sample-0','world-sample-4','world-sample-6','world-sample-3','world-sample-2','world-sample-5'];
     const generate = window.V3Generator.generate;
@@ -142,7 +161,7 @@ try {
   });
   await page.mouse.move(...site);
   await page.locator('.tile-opening:visible').filter({hasText:/nearby deposit/}).waitFor();
-  await screenshot('opportunities');
+  await screenshot('opportunities', true);
   assert.deepEqual(await download(), before);
   await click('#layers-button');
   await choose('#menu-layer-map-view', 'normal');
@@ -171,6 +190,19 @@ try {
   const original = parseCiv5Map(scenario, 'scenario.Civ5Map');
   assert.deepEqual(restored.startLocations, original.startLocations);
   assert.deepEqual(restored.tiles, original.tiles);
+  await click('#generate-tab');
+  await click('#advanced-options > summary');
+  await choose('#menu-advanced-preset', 'DYNAMIC_EARTH');
+  await page.locator('#advanced-generation summary').filter({ hasText: 'Seed' }).click();
+  await page.locator('#advanced-seed').fill('strategic-repeat');
+  await click('#surprise');
+  await wait();
+  assert.equal(await page.evaluate(() => current.v3.request.mode), 'ADVANCED');
+  assert.equal(await page.evaluate(() => current.v3.plan.recipe.mapType), 'DYNAMIC_EARTH');
+  const advanced = await download();
+  await click('#surprise');
+  await wait();
+  assert.deepEqual(await download(), advanced);
   assert.deepEqual(errors, []);
 } catch (error) {
   console.error(errors, (await page.locator('body').innerText()).slice(0, 830));
