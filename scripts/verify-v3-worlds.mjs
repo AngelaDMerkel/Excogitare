@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
+import { isDeepStrictEqual } from 'node:util';
 import { parseCiv5Map } from '../lib/civ5-map.ts';
 import { routeControl } from '../lib/v3/openings.ts';
 import { generateV3 } from '../lib/v3/generate.ts';
@@ -47,6 +48,109 @@ const screenshot = async (name, keepHover = false) => {
     await page.screenshot({ path: process.argv[3] + '/' + name + '.jpg', quality: 91 });
   }
 };
+const tilePoint = index => page.evaluate(i => {
+  const p = center(current.map, i), r = document.getElementById('map').getBoundingClientRect();
+  return [r.x + view.x + p.x * view.zoom, r.y + view.y + p.y * view.zoom];
+}, index);
+
+async function dragLandArea() {
+  // Find a patch with enough ordinary land for multiple variations. Compute
+  // the expected indices independently of the editor's pointer handlers.
+  const area = await page.evaluate(() => {
+    const map = current.map;
+    const cols = Math.max(1, Math.floor(map.width / 5)), rows = Math.max(1, Math.floor(map.height / 4));
+    let best = [], most = 0;
+    for (let y = 0; y + rows <= map.height; y += rows) {
+      for (let x = 0; x + cols <= map.width; x += cols) {
+        const cells = Array.from({ length: cols * rows }, (_, n) =>
+          (y + Math.floor(n / cols)) * map.width + x + n % cols);
+        const land = cells.filter(i => {
+          const t = map.tiles[i];
+          return !window.V3ExistingRules.isWaterTerrain(map, t) && t.resource === 255 && t.wonder === 255;
+        }).length;
+        if (land > most) { most = land; best = cells; }
+      }
+    }
+    return best;
+  });
+  assert.ok(area.length > 1);
+  await page.mouse.move(...await tilePoint(area[0]));
+  await page.mouse.down();
+  await page.mouse.move(...await tilePoint(area.at(-1)), { steps: 6 });
+  await page.mouse.up();
+  assert.deepEqual(await page.evaluate(() => selection), area);
+  return area;
+}
+
+async function checkProposal(source, area) {
+  await page.locator('#accept').waitFor();
+  const { accepted, tiles, changed, selected } = await page.evaluate(() => ({
+    accepted: current.map.tiles, tiles: preview.map.tiles, changed: preview.changed, selected: selection,
+  }));
+  assert.deepEqual(accepted, source, 'Preview mutated the accepted map');
+  assert.deepEqual(selected, area);
+  assert.equal(tiles.length, source.length);
+  const actual = tiles.flatMap((tile, i) => isDeepStrictEqual(tile, source[i]) ? [] : [i]);
+  assert.ok(actual.length > 0, 'Preview has no tile changes');
+  assert.deepEqual(changed.sort((a, b) => a - b), actual, 'The preview must report every changed tile');
+  const allowed = new Set(area);
+  assert.ok(actual.every(i => allowed.has(i)), 'Preview changed tiles outside the dragged area');
+  return { tiles, changed };
+}
+
+async function checkAreaEditing(before) {
+  const count = await page.locator('.world-card').count();
+  const source = await page.evaluate(() => current.map.tiles);
+  await choose('Select by', 'area');
+  await choose('Target', 'landscape');
+  const area = await dragLandArea();
+  await click('.rf-ready button');
+  const first = await checkProposal(source, area);
+  await click('#regenerate-again');
+  const next = await checkProposal(source, area);
+  assert.ok(!isDeepStrictEqual(first.tiles, next.tiles), 'Retry repeated the first variation');
+  await page.getByRole('button', { name: 'Original', exact: true }).click();
+  assert.ok(await page.evaluate(() => shownMap() === current.map));
+  await page.getByRole('button', { name: 'Proposed', exact: true }).click();
+  assert.ok(await page.evaluate(() => shownMap() === preview.map));
+  await screenshot('area-regeneration');
+  assert.deepEqual(await download(), before);
+  assert.equal(await page.locator('.world-card').count(), count);
+  await click('#accept');
+  await wait();
+  const applied = await download();
+  assert.deepEqual(await page.evaluate(() => current.map.tiles), next.tiles);
+  // Ordinary generated exports omit scenario-only fields such as improvements.
+  const exported = parseCiv5Map(applied, 'area.Civ5Map');
+  assert.equal(exported.tiles.length, next.tiles.length);
+  exported.tiles.forEach((tile, i) => {
+    for (const key of Object.keys(tile)) assert.equal(tile[key], next.tiles[i][key], `Exported ${key} on tile ${i}`);
+  });
+  assert.equal(await page.locator('.world-card').count(), count + 1);
+
+  // Modify the retained selection without dragging again, then discard.
+  await choose('Action', 'modify');
+  await choose('Category', 'terrain');
+  await choose('Change', 'desert');
+  await click('.rf-ready button');
+  const edit = await checkProposal(next.tiles, area);
+  const desert = await page.evaluate(() => current.map.terrains.indexOf('TERRAIN_DESERT'));
+  assert.ok(edit.changed.every(i => edit.tiles[i].terrain === desert));
+  assert.equal(await page.locator('#regenerate-again').isVisible(), false);
+  await click('#discard');
+  assert.deepEqual(await download(), applied);
+  assert.equal(await page.locator('.world-card').count(), count + 1);
+  await page.getByRole('button', { name: 'Undo edit' }).click();
+  await wait();
+  assert.deepEqual(await download(), before);
+  await page.getByRole('button', { name: 'Redo edit' }).click();
+  await wait();
+  assert.deepEqual(await download(), applied);
+  await page.reload({ waitUntil: 'networkidle' });
+  await wait();
+  assert.deepEqual(await download(), applied);
+  await click('#refine-tab');
+}
 try {
   page.setDefaultTimeout(30000);
   // Keep actual controls, worker, storage and downloads. Fix only the roll.
@@ -156,7 +260,8 @@ try {
   await click('#refine-tab');
   assert.equal(await height(), initial);
   await choose('Region type', 'landmass');
-  await choose('Category', 'regenerate');
+  await choose('Action', 'regenerate');
+  await choose('Target', 'biome');
   // Select a known land hex in the fitted view rather than relying on the
   // seed to keep a particular pixel dry.
   const point = await page.evaluate(() => {
@@ -205,6 +310,7 @@ try {
   await page.getByRole('button', { name: 'Redo edit' }).click();
   await wait();
   assert.deepEqual(await download(), after);
+  await checkAreaEditing(after);
   const scenario = createScenarioMap();
   await page.locator('#map-file').setInputFiles({ name: 'scenario.Civ5Map', mimeType: 'application/octet-stream', buffer: Buffer.from(scenario) });
   await page.locator('#world-title').getByText('Old name').waitFor();
@@ -213,6 +319,18 @@ try {
   const original = parseCiv5Map(scenario, 'scenario.Civ5Map');
   assert.deepEqual(restored.startLocations, original.startLocations);
   assert.deepEqual(restored.tiles, original.tiles);
+  // Tile 2 is clear of the fixture's start and road. Preserve scenario data.
+  await choose('Select by', 'tile');
+  await choose('Action', 'modify');
+  await choose('Category', 'relief');
+  await choose('Change', 'hills');
+  await page.mouse.click(...await tilePoint(2));
+  await click('.rf-ready button');
+  await click('#accept');
+  await wait();
+  const edited = parseCiv5Map(await download(), 'edited.Civ5Map');
+  assert.deepEqual(edited.startLocations, original.startLocations);
+  assert.deepEqual(edited.tiles, original.tiles.map((tile, i) => i === 2 ? { ...tile, elevation: 1 } : tile));
   await click('#generate-tab');
   await click('#advanced-options > summary');
   await choose('#menu-advanced-preset', 'DYNAMIC_EARTH');
@@ -227,6 +345,22 @@ try {
   await click('#surprise');
   await wait();
   assert.deepEqual(await download(), advanced);
+
+  // Selecting a new area after a check must exit whole-map repair mode.
+  await click('.prototype-info summary');
+  await click('#example-map');
+  await wait();
+  await choose('Select by', 'area');
+  await choose('Action', 'regenerate');
+  await choose('Target', 'landscape');
+  await click('.rf-check-button');
+  assert.ok(await page.locator('.rf-issue').count() > 0);
+  const area = await dragLandArea();
+  const source = await page.evaluate(() => current.map.tiles);
+  await click('.rf-ready button');
+  await checkProposal(source, area);
+  assert.notEqual(await page.evaluate(() => preview.kind), 'repair');
+  await click('#discard');
   assert.deepEqual(errors, []);
 } catch (error) {
   console.error(errors, (await page.locator('body').innerText()).slice(0, 830));

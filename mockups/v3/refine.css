@@ -28,3 +28,26 @@
 
 [data-refine-ui] .refine-review #preview-detail{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.25}
 body.mobile-simple .refine-footer{display:none!important}
+
+/* Keep local actions distinct from the selection tool. The review grows
+   inside the measured sidebar so tile and removal counts stay readable. */
+[data-refine-ui=generate] .rf-local-body .rf-local-actions {
+  border-top:1px solid var(--line);
+  margin-top:12px;
+  padding-top:10px;
+}
+[data-refine-ui=generate] .rf-local-actions .rf-region-hint {line-height:1.45}
+[data-refine-ui] .refine-footer:has(.refine-review:not([hidden])) {height:auto}
+[data-refine-ui] .refine-review {height:auto;gap:6px}
+[data-refine-ui] .refine-review #preview-title {
+  display:block;
+  font-weight:500;
+  font-size:11px;
+  line-height:1.25;
+  white-space:normal;
+  color:var(--brand-night);
+}
+[data-refine-ui] .refine-review #preview-detail {font-size:10px;line-height:1.4}
+.rf-review-actions:has(#regenerate-again:not([hidden])) {grid-template-columns:1fr 1.35fr 1fr;gap:5px}
+.rf-review-actions button {padding-inline:4px}
+#regenerate-again {border:1px solid var(--line);color:var(--brand-night)}

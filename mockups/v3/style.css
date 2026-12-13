@@ -105,7 +105,8 @@ body[data-layout=two-workspaces]:not(.mobile-simple) .world-card.current{outline
 body[data-layout=two-workspaces]:not(.mobile-simple) .saved-dot{width:6px;height:6px;right:7px;top:7px;transform:rotate(45deg);background:var(--accent)}
 body[data-layout=two-workspaces]:not(.mobile-simple) .shelf-filter{width:32px;min-width:32px;min-height:32px;padding:6px;background:var(--paper);box-shadow:0 3px 12px #423e3112;pointer-events:auto}
 body[data-layout=two-workspaces]:not(.mobile-simple) .shelf-filter[aria-pressed=true]{background:var(--soft)}
-body[data-layout=two-workspaces]:not(.mobile-simple) .footnote{position:absolute;top:auto;left:16px;bottom:3px;margin:0;z-index:7}
+/* The open Map details menu must sit above Save, including Load repair example. */
+body[data-layout=two-workspaces]:not(.mobile-simple) .footnote{position:absolute;top:auto;left:16px;bottom:3px;margin:0;z-index:9}
 body[data-layout=two-workspaces].mobile-simple .atlas,body[data-layout=two-workspaces].mobile-simple .map-stage{inset:0!important;width:100%!important;height:100%!important}
 body[data-layout=two-workspaces].mobile-simple .world-header{top:14px!important;padding:5px 8px;border-radius:7px;background:#fffcf7e8}
 .mobile-actions a[aria-disabled=true]{opacity:.4;pointer-events:none}
