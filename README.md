@@ -4,7 +4,7 @@ Generate and refine **Civilization V maps** in your browser. Start with a random
 
 Generation and editing run locally in your browser. No account is required.
 
-![Generate workspace with the Layers button above the snapshot history](docs/images/v3-side-pull.png)
+![Generate workspace with Standard controls, planned starts and snapshot history](docs/images/v3-world-coast.jpg)
 
 *Generate a world, make small changes in Refine, and save the result as a `.Civ5Map`.*
 
@@ -14,7 +14,13 @@ Generation and editing run locally in your browser. No account is required.
 
 Start with **Randomise all** to discover a world. It chooses fresh Standard settings, generates the map, then shows the chosen values so you can make small adjustments. **Generate** keeps your settings and creates another map.
 
-Standard describes how you want the world to play. The generator chooses the underlying map type and develops its geography, climate and resources. Geometry defines the available space: local landforms keep consistent proportions while their growth and arrangement respond to the canvas boundaries.
+Standard chooses a map type that fits your settings. Generate again with the same controls and you may discover a very different world. Open **Map details** to see the model and seed behind a roll.
+
+| Land and Sea Maze | Rift Lattice | Dynamic Earth |
+|---|---|---|
+| ![Connected land and branching bays](docs/images/v3-world-maze.jpg) | ![Ocean channels between irregular shores](docs/images/v3-world-rifts.jpg) | ![Continental terrain and ridges](docs/images/v3-world-plates.jpg) |
+
+*These three rolls and the map above use the same Standard controls.*
 
 | Control | What it changes |
 |---|---|
@@ -23,14 +29,17 @@ Standard describes how you want the world to play. The generator chooses the und
 | **Geometry** | The map's proportions: standard, wide, tall, square or experimental extremes. |
 | **Mobility** | Travel obstacles such as woodland, jungle, marsh and hills. |
 | **Isolation** | Separation through oceans, mountain crossings or a dry interior, depending on the other settings. |
-| **Water** | How much of the world is sea. |
+| **Water** | The range of sea levels and the mix of compatible map types. |
 | **Mountains** | Mountain abundance, separately from Mobility. |
 | **Challenge** | Resource abundance and the harshness of the landscape. |
-| **Regional variety** | How strongly climate and terrain differ between regions. |
-| **Competition** | Pressure around starting regions and contested resources. |
+| **Regional variety** | Contrast in terrain, moisture and concentrations of valuable deposits. |
+| **Competition** | Starting distances and the pull of shared land routes and narrow crossings on valuable deposits. |
+| **Starts** | Balanced or Asymmetric opening resources. Randomise all uses Balanced. |
 | **Climate** | The world's temperature, from cold to hot. |
 
-Standard generation checks planned starting regions and normalizes nearby resource budgets. This helps compare openings; it does not guarantee equal outcomes in Civ V.
+**Balanced** matches early resource budgets within three land steps of each planned start. **Asymmetric** pairs sheltered, resource-poor positions with richer openings that have more accessible approaches. Both retain iron and horses. Unpaired positions keep the balanced budget. In **Layers → Starting balance**, hover over an opening to see its deposits and land exposure. The exposure score counts reachable tiles within two steps, with rough ground counting half. It excludes naval threats.
+
+For dry extremes, try **Hot**, **Minimal** water and **Harsh** challenge. For a mix of sea lanes and contested shores, try **High** water and **Dramatic** regional variety. Wind, rain shadows and distance from the coast shape the result.
 
 **Map details** shows the seed, premise and assessment notes. **Use this map’s settings** loads a generated snapshot’s source Standard or Advanced controls for another roll with a fresh seed. **Undo settings change** restores your previous drafts until you edit the controls. Refine edits are separate from those source settings. While a map is being built, **Cancel generation** preserves your current map.
 
@@ -68,7 +77,14 @@ Choose **Select by**:
 | **Area** | Drag a rectangle, or click custom-boundary corners and choose **Finish boundary**. Enter finishes; Escape cancels an unfinished boundary. |
 | **Single tile** | Click one hex. |
 
-Choose a **Category**, **Change** and, for larger selections, **Strength**. Available adjustments include adding or thinning woodland, lowering relief, draining marshland, adding suitable oases and relocating resource deposits within the target. **Starts → Review starting balance** opens the existing map view.
+Choose a **Category**, **Change** and, where available, **Strength**. You can adjust woodland, hills, marshes, oases and deposits, or work on the connections between regions.
+
+- **Terrain → Open a pass** lowers the fewest selected peaks that join two disconnected land areas. It protects river sources. Use **Lower mountains** for a broader change.
+- **Regenerate → Climate** recalculates land terrain using nearby water, slopes and biomes. **Vegetation** changes plant cover separately. The coastline stays in place.
+- **Water → Restore river flow** corrects reversed edges on a fully selected river with one clear outlet. Choose **River system** under **Region type** to follow both banks.
+- **Starts → Review starting balance** opens the current map’s starting regions.
+
+![Regional climate preview showing exactly which tiles would change](docs/images/v3-regional-climate.jpg)
 
 Select **Preview local changes**, compare **Original / Proposed**, then **Apply** or **Discard**. The preview reports changed tiles and content removals. Apply creates a history snapshot; **Undo / Redo** steps through accepted edits in the current editing session. Importing or restoring another map starts a new undo sequence.
 
@@ -78,7 +94,7 @@ Select **Preview local changes**, compare **Original / Proposed**, then **Apply*
 
 Choose relative **Climate**, **Relief**, **Vegetation** or **Resources** adjustments and a strength, then **Preview global changes**. Global and local controls keep separate drafts. These operations adjust the existing map; climate changes follow existing terrain and cold-water margins. They do not simulate a new atmospheric or hydrological system.
 
-Resource redistribution preserves deposit types and quantities where legal destinations are available. Edits mark the original generation assessment as out of date; use Layers to inspect the resulting terrain and starting regions.
+Redistribution keeps each deposit in the same reachable opening or outside all openings. It preserves types and quantities, skips starts and cities, and leaves deposits in place when no legal move exists. Other changes, such as cooling terrain, can remove incompatible content. Edits mark the original generation assessment as out of date. Use Layers to inspect the current terrain and starting regions.
 
 ### Check and correct terrain
 
