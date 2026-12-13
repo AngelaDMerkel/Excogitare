@@ -1,3 +1,4 @@
+import { applyArchetypeContentEcology } from '../world-archetype.ts';
 import { deterministicPassSeed } from '../generation-pass-graph.ts';
 import { regionalPotential } from './environments.ts';
 import { frontierAccess, landExposure, majorOrigins, openingAreas, routeControl } from './openings.ts';
@@ -19,7 +20,10 @@ export function placeV3Starts(source: Civ5Map, request: V3Request, plan: V3Plan)
   const openingCache = new Map<number, number>();
   const quality = (i: number) => { if (!openingCache.has(i)) openingCache.set(i, reachable(map, graph, i, 3).reduce((score, j) => score + (/GRASS|PLAINS/.test(map.terrains[map.tiles[j].terrain]) ? 1.4 : .7), 0)); return openingCache.get(i)!; };
   const originalMajors = source.startLocations.filter(s => !s.cityState);
-  const targets = plan.homelands.length ? plan.homelands : Array.from({ length: options.players }, (_, i) => originalMajors[i] ?? { x: Math.floor(random() * map.width), y: Math.floor(random() * map.height) });
+  // When the strategic model has made a network of homes and frontiers,
+  // site within those regions instead of discarding the network's anchors.
+  const targets = source.structure?.strategicGraph && originalMajors.length === options.players
+    ? originalMajors : plan.homelands.length ? plan.homelands : Array.from({ length: options.players }, (_, i) => originalMajors[i] ?? { x: Math.floor(random() * map.width), y: Math.floor(random() * map.height) });
   const shortlistLength = Math.max(30, Math.round(map.tiles.length / 45));
   const bestInRegions = targets.map(point => { const anchor = point.y * map.width + point.x; const nearby = [...passable].sort((a, b) => distance(map, a, anchor) - distance(map, b, anchor) || a - b).slice(0, shortlistLength); return Math.max(0, ...nearby.map(quality)); });
   const sharedQuality = Math.min(...bestInRegions);
@@ -65,6 +69,14 @@ export function placeV3Starts(source: Civ5Map, request: V3Request, plan: V3Plan)
 }
 export type BalanceChanges = { changedTiles: number; normalizedTiles: number; frontierPlacements: number; normalized: boolean; targets: Record<string, number>; perStart?: Record<string, number>[] };
 export function balanceV3Content(source: Civ5Map, request: V3Request, plan: V3Plan): { map: Civ5Map; changes: BalanceChanges } {
+  // Advanced has already sited starts, wonders, regional objectives and
+  // deposits together. Rerolling everything here erased its native identity.
+  if (request.mode === 'ADVANCED') {
+    const map = plan.recipe.archetypeIntensity === 'TRANSFORMATIVE'
+      ? applyArchetypeContentEcology(source, plan.recipe.archetype) : source;
+    const changedTiles = map.tiles.filter((t, i) => t.resource !== source.tiles[i].resource || t.wonder !== source.tiles[i].wonder).length;
+    return { map, changes: { changedTiles, normalizedTiles: 0, frontierPlacements: 0, normalized: false, targets: {} } };
+  }
   const options = generationOptionsFromRecipe(plan.recipe), map = regenerateMapContent(source, options, 1);
   for (const [i, tile] of map.tiles.entries()) if (map.features[source.tiles[i].feature] === 'FEATURE_OASIS') {
     tile.feature = source.tiles[i].feature;
@@ -72,10 +84,9 @@ export function balanceV3Content(source: Civ5Map, request: V3Request, plan: V3Pl
   }
   const available = (i: number) => map.features[map.tiles[i].feature] !== 'FEATURE_OASIS';
   const graph = adjacency(map);
-  const normalize = request.mode === 'STANDARD';
   const areas = openingAreas(map, graph), origins = new Set(map.startLocations.map(s => s.y * map.width + s.x));
   let frontierPlacements = 0;
-  if (request.mode === 'STANDARD') {
+  {
     const protectedTiles = new Set(areas.flat());
     const deposits = map.tiles.flatMap((tile, i) => !protectedTiles.has(i) && isPassableLand(map, tile) && ['luxury', 'lateStrategic'].includes(resourceGroup(map.resources[tile.resource] ?? '')) ? [{ resource: tile.resource, amount: tile.resourceAmount, original: i }] : []);
     for (const deposit of deposits) { map.tiles[deposit.original].resource = 255; map.tiles[deposit.original].resourceAmount = 0; }
@@ -108,7 +119,7 @@ export function balanceV3Content(source: Civ5Map, request: V3Request, plan: V3Pl
     }
   }
   const beforeNormalization = map.tiles.map(tile => [tile.resource, tile.resourceAmount]);
-  const targets: Record<string, number> = normalize ? { bonus: plan.resourceFloor, luxury: 1, earlyStrategic: 2 } : {};
+  const targets: Record<string, number> = { bonus: plan.resourceFloor, luxury: 1, earlyStrategic: 2 };
   // Rank real approaches after siting. Alternating candidate preferences
   // are not themselves evidence that an opening is sheltered.
   const perStart = plan.asymmetric ? areas.map(() => ({ ...targets })) : undefined;
@@ -123,7 +134,7 @@ export function balanceV3Content(source: Civ5Map, request: V3Request, plan: V3Pl
     }
   }
   const random = randomStream(request.seed, 'balance');
-  if (normalize) {
+  {
     for (const [player, area] of areas.entries()) {
       const budget = perStart?.[player] ?? targets;
       // Give each opening its planned early resource budget. Preserve late-game
@@ -148,5 +159,5 @@ export function balanceV3Content(source: Civ5Map, request: V3Request, plan: V3Pl
   }
   enforceGeneratedPlacementLegality(map);
   const changedTiles = map.tiles.filter((tile, i) => tile.resource !== source.tiles[i].resource || tile.resourceAmount !== source.tiles[i].resourceAmount).length;
-  return { map, changes: { changedTiles, normalizedTiles: map.tiles.filter((tile, i) => tile.resource !== beforeNormalization[i][0] || tile.resourceAmount !== beforeNormalization[i][1]).length, frontierPlacements, normalized: normalize && !perStart, targets, perStart } };
+  return { map, changes: { changedTiles, normalizedTiles: map.tiles.filter((tile, i) => tile.resource !== beforeNormalization[i][0] || tile.resourceAmount !== beforeNormalization[i][1]).length, frontierPlacements, normalized: !perStart, targets, perStart } };
 }

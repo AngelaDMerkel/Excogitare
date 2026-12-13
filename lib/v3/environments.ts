@@ -30,6 +30,10 @@ export function regionalFields(map: Civ5Map) {
       }
     }
   }
+  const strategy = map.structure?.strategicGraph;
+  for (const i of strategy?.objectiveTileIndices ?? []) value[i] = 1;
+  for (const i of strategy?.routeTileIndices ?? []) paths[i] = 1;
+  for (const edge of strategy?.edges ?? []) for (const i of edge.tileIndices) paths[i] = 1;
   return { warmth, wetness, value, ridge, paths };
 }
 
@@ -113,7 +117,7 @@ export function resolveDrainage(map: Civ5Map, graph: Graph, plan: V3Plan, moistu
 
 export function regionalPotential(map: Civ5Map, seed: number, contrast: number) {
   const { value } = regionalFields(map);
-  return map.tiles.map((tile, i) => {
+  return map.tiles.map((_, i) => {
     const x = i % map.width, y = Math.floor(i / map.width) * Math.sqrt(3) / 2;
     const district = noise(x / 9, y / 9, seed) - .5;
     const local = noise(x / 4, y / 4, seed + 1) - .5;

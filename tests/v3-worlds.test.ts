@@ -88,7 +88,6 @@ test('Asymmetry trades measured land exposure for resources while retaining earl
 
 test('Redistribution preserves each opening on all 36 review worlds and asymmetric terrain', async () => {
   const { refineGlobal, refineLocal } = await import('../lib/v3/refine.ts');
-  const { openingAreas } = await import('../lib/v3/openings.ts');
   const { reconstructCiv5RiverEdgeSystems } = await import('../lib/rivers.ts');
   const cases = Array.from({ length: 12 }, (_, i) => ({ seed: 'review-drainage-' + i, p: { size: 'TINY' } as object }));
   for (let i = 0; i < 6; i++) for (const profile of [{}, { water: 'OCEANIC', isolation: 'HIGH' }, { mountains: 'MANY', isolation: 'HIGH' }, { isolation: 'LOW', competition: 'INTENSE' }]) {
@@ -117,5 +116,17 @@ test('Redistribution preserves each opening on all 36 review worlds and asymmetr
         assert.equal(flatter.map.tiles[i].elevation, 2);
       }
     }
+  }
+});
+
+test('Advanced preserves engine-authored content after native placement', async () => {
+  const { generateMapFoundation } = await import('../lib/map-generator.ts');
+  for (const preset of ['MYTHIC_REGIONS', 'OPPOSING_FRONTS', 'DYNAMIC_EARTH', 'CONTINENTS']) {
+    const input = { mode: 'ADVANCED', options: { preset, size: 'TINY', players: 4, cityStates: 2 }, recipe: { archetype: 'EXISTING' } };
+    const { map, provenance } = generateV3(input, 'native-sites');
+    const native = generateMapFoundation(map.recipe!, undefined, { fieldConstruction: 'BRANCHING', coordinateSpace: 'HEX' });
+    const content = (tiles: typeof map.tiles) => tiles.map(t => [t.wonder, t.improvement, t.resource, t.resourceAmount]);
+    assert.deepEqual(content(map.tiles), content(native.tiles), preset);
+    assert.equal(provenance.balance.changedTiles, 0);
   }
 });

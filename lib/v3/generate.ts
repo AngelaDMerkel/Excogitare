@@ -50,7 +50,7 @@ export function generateV3(input: unknown, seed?: string, control: V3Control = {
       map.name = `${prefix} ${assessment.waterPercent > 65 ? 'Shores' : assessment.coldLandPercent > 45 ? 'Marches' : assessment.mountainPercent > 22 ? 'Highlands' : 'Reach'}`;
       if (plan.asymmetric) {
         const players = (luxury: number) => assessment.starts.filter(s => s.luxury === luxury).map(s => 'P' + (s.player + 1)).join(', ');
-        assessment.geography = [assessment.geography, 'Sheltered and scarce: ' + players(0), 'Exposed and rich: ' + players(2)].filter(Boolean).join(' · ');
+        assessment.geography = 'Sheltered and scarce (' + players(0) + ') · Exposed and rich (' + players(2) + ')';
       }
       map.description = `${plan.premise}. Seed ${request.seed}. ${assessment.geography ? assessment.geography + '. ' : ''}${assessment.warnings.join(' ')} Civ V assigns starts when this ordinary map is loaded.`.replace(/  +/g, ' ').trim();
       map.recipe = recipe;
