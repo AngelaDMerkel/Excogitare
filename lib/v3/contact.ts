@@ -24,30 +24,56 @@ export function landRegions(map: Civ5Map, graph = adjacency(map)) {
   return { groups, region };
 }
 
-/** Measure contact on the final terrain. Water travel may begin on any
- * reachable coast. A chain of islands does not permit crossing deep water
- * until the ocean pass. Ice is impassable in both passes. */
-export function contactNetwork(map: Civ5Map, graph = adjacency(map)) {
-  const starts = majorOrigins(map);
-  const { groups, region } = landRegions(map, graph);
-  const count = new Int32Array(groups.length);
-  for (const i of starts) count[region[i]]++;
-  const water = map.tiles.map(t => isWaterTerrain(map,t));
-  function network(ocean: boolean) {
-    const labels = new Int32Array(graph.length).fill(-1);
-    const regions = components(graph, i => !water[i] ? region[i] >= 0 :
-      map.features[map.tiles[i].feature] !== 'FEATURE_ICE' &&
-      (ocean || map.terrains[map.tiles[i].terrain] === 'TERRAIN_COAST'));
-    regions.forEach((group,id) => group.forEach(i => { labels[i] = id; }));
-    return labels;
+/** Shortest terrain steps at each stage of access, not movement turns.
+ * Sea access requires an actual navigable connection. Mountains and pack
+ * ice never act as shortcuts, including at the wrap seam. */
+function distances(graph: number[][], start: number, required: Uint8Array, stage: number) {
+  const result = new Int32Array(graph.length).fill(-1);
+  result[start] = 0;
+  const queue = [start];
+  for (const i of queue) for (const j of graph[i]) if (required[j] <= stage && result[j] < 0) {
+    queue.push(j);
+    result[j] = result[i] + 1;
   }
-  const shallow = network(false), deep = network(true);
-  const peers = (i: number, label: Int32Array) => starts.filter(j => i !== j && label[i] === label[j]).length;
-  return {
-    groups: [...count].filter(Boolean).sort((a,b) => b - a),
-    openings: starts.map(i => {
-      const land = peers(i,region), coast = peers(i,shallow), ocean = peers(i,deep);
-      return { land, coast: coast - land, ocean: ocean - coast, unreachable: starts.length - ocean - 1 };
-    }),
-  };
+  return result;
+}
+
+export function routesFromStarts(map: Civ5Map, graph = adjacency(map)) {
+  const starts = majorOrigins(map);
+  const required = Uint8Array.from(map.tiles, t => {
+    if (isPassableLand(map,t)) return 0;
+    if (!isWaterTerrain(map,t) || map.features[t.feature] === 'FEATURE_ICE') return 3;
+    return map.terrains[t.terrain] === 'TERRAIN_COAST' ? 1 : 2;
+  });
+  const routes = starts.map(i => [0,1,2].map(stage => distances(graph,i,required,stage)));
+  const access = new Uint8Array(graph.length).fill(3);
+  const nearest = new Int32Array(graph.length).fill(-1);
+  const runnerUp = new Int32Array(graph.length).fill(-1);
+  for (let i = 0; i < graph.length; i++) {
+    for (let stage = 0; stage < 3; stage++) {
+      for (const route of routes) {
+        const d = route[stage][i];
+        if (d < 0) continue;
+        if (nearest[i] < 0 || d < nearest[i]) { runnerUp[i] = nearest[i]; nearest[i] = d; }
+        else if (runnerUp[i] < 0 || d < runnerUp[i]) runnerUp[i] = d;
+      }
+      if (nearest[i] >= 0) { access[i] = stage; break; }
+    }
+  }
+  return { starts, routes, access, nearest, runnerUp };
+}
+
+/** Each peer counts once, at the earliest stage it is reachable. Derive
+ * the sizes of connected groups from the same paths as expansion sites. */
+export function contactNetwork(map: Civ5Map, graph = adjacency(map), access = routesFromStarts(map,graph)) {
+  const { starts, routes } = access;
+  const groups: number[] = [];
+  const openings = routes.map((route, player) => {
+    const peers = (stage: number) => starts.filter((i, other) => other !== player && route[stage][i] >= 0).length;
+    const land = peers(0), coast = peers(1), ocean = peers(2);
+    // Only the first member of an overland group records its size.
+    if (!starts.slice(0, player).some(i => route[0][i] >= 0)) groups.push(land + 1);
+    return { land, coast: coast - land, ocean: ocean - coast, unreachable: starts.length - ocean - 1 };
+  });
+  return { groups: groups.sort((a, b) => b - a), openings };
 }

@@ -1,8 +1,8 @@
 import type { Civ5Map } from '../civ5-map.ts';
 import { isPassableLand, isWaterTerrain } from '../civ5-rules.ts';
 import { adjacency, distance, reachable } from './spatial.ts';
-import { majorOrigins, routeControl } from './openings.ts';
-import { contactNetwork, landRegions } from './contact.ts';
+import { routeControl } from './openings.ts';
+import { contactNetwork, landRegions, routesFromStarts } from './contact.ts';
 import { analyseMapLayers } from './map-layers.ts';
 
 export type Opportunity = 'crossing' | 'harbour' | 'valley' | 'uplands' | 'plains';
@@ -17,46 +17,7 @@ export type Destination = {
   value: number;
 };
 
-/** Shortest terrain steps at each stage of access, not movement turns.
- * Sea access requires an actual navigable connection. Mountains and pack
- * ice never act as shortcuts, including at the wrap seam. */
-function distances(graph: number[][], start: number, required: Uint8Array, stage: number) {
-  const result = new Int32Array(graph.length).fill(-1);
-  result[start] = 0;
-  const queue = [start];
-  for (const i of queue) for (const j of graph[i]) if (required[j] <= stage && result[j] < 0) {
-    queue.push(j);
-    result[j] = result[i] + 1;
-  }
-  return result;
-}
-
 const accessNames: Access[] = ['land','coast','ocean','blocked'];
-export function routesFromStarts(map: Civ5Map, graph = adjacency(map)) {
-  const starts = majorOrigins(map);
-  const required = Uint8Array.from(map.tiles, t => {
-    if (isPassableLand(map,t)) return 0;
-    if (!isWaterTerrain(map,t) || map.features[t.feature] === 'FEATURE_ICE') return 3;
-    return map.terrains[t.terrain] === 'TERRAIN_COAST' ? 1 : 2;
-  });
-  const routes = starts.map(i => [0,1,2].map(stage => distances(graph,i,required,stage)));
-  const access = new Uint8Array(graph.length).fill(3);
-  const nearest = new Int32Array(graph.length).fill(-1);
-  const runnerUp = new Int32Array(graph.length).fill(-1);
-  for (let i = 0; i < graph.length; i++) {
-    for (let stage = 0; stage < 3; stage++) {
-      for (const route of routes) {
-        const d = route[stage][i];
-        if (d < 0) continue;
-        if (nearest[i] < 0 || d < nearest[i]) { runnerUp[i] = nearest[i]; nearest[i] = d; }
-        else if (runnerUp[i] < 0 || d < runnerUp[i]) runnerUp[i] = d;
-      }
-      if (nearest[i] >= 0) { access[i] = stage; break; }
-    }
-  }
-  return { starts, routes, access, nearest, runnerUp };
-}
-
 export function settlementSites(map: Civ5Map, graph = adjacency(map), includeContent = true) {
   const { freshwater, lakes, water } = analyseMapLayers(map);
   const { approaches, land, sea } = routeControl(map,graph);
@@ -85,8 +46,10 @@ export function settlementSites(map: Civ5Map, graph = adjacency(map), includeCon
 export function expansionSites(map: Civ5Map, graph = adjacency(map), includeContent = true) {
   const access = routesFromStarts(map,graph);
   const { region } = landRegions(map,graph);
-  const occupied = new Set(map.startLocations.map(s => region[s.y * map.width + s.x]));
-  const origins = map.startLocations.map(s => s.y * map.width + s.x);
+  const origins = [...map.startLocations, ...(map.cities ?? [])].filter(s =>
+    Number.isInteger(s.x) && Number.isInteger(s.y) && s.x >= 0 && s.x < map.width && s.y >= 0 && s.y < map.height
+  ).map(s => s.y * map.width + s.x);
+  const occupied = new Set(origins.map(i => region[i]));
   const sites: Destination[] = [];
   for (const site of settlementSites(map,graph,includeContent)) {
     const i = site.index;
@@ -125,8 +88,8 @@ export function selectDestinations(map: Civ5Map, sites: Destination[], max: numb
 }
 
 export function strategicAssessment(map: Civ5Map, graph = adjacency(map)) {
-  const contact = contactNetwork(map,graph);
   const { sites, access } = expansionSites(map,graph);
+  const contact = contactNetwork(map,graph,access);
   const destinations = selectDestinations(map,sites,Math.min(8,access.starts.length+2));
   const openings = access.starts.map((start, player) => {
     const route = access.routes[player];

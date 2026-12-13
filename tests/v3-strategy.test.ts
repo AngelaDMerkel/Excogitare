@@ -68,7 +68,8 @@ test('Starts follow a viable grouping while protecting the same coastline and op
 });
 
 test('Expansion assessment sees separate viable districts and the stage at which they open', async () => {
-  const { strategicAssessment, routesFromStarts } = await import('../lib/v3/opportunities.ts');
+  const { strategicAssessment, expansionSites } = await import('../lib/v3/opportunities.ts');
+  const { routesFromStarts } = await import('../lib/v3/contact.ts');
   const { distance } = await import('../lib/v3/spatial.ts');
   const map = fixture(36,16);
   map.startLocations = [2, 12].map((x, player) => ({x, y:7, player, team:player, playable:true, cityState:false, civilization:'',leader:''}));
@@ -88,6 +89,12 @@ test('Expansion assessment sees separate viable districts and the stage at which
   assert.ok(report.openings.every(o=>o.nearestLandRival===10));
   assert.ok(report.destinations.every((s,i)=>report.destinations.slice(0,i).every(t=>distance(map,s.index,t.index)>=5)));
   assert.deepEqual(map,before);
+  const index = report.destinations.find(s => s.unoccupied && s.access === 'ocean')!.index;
+  map.cities = [{ id: 0, name: 'Colony', owner: 0, population: 2, x: index % map.width,
+    y: Math.floor(index / map.width), recordValid: true, duplicate: false }];
+  const edited = expansionSites(map);
+  assert.ok(edited.sites.every(s => distance(map, index, s.index) >= 4));
+  assert.ok(edited.sites.filter(s => s.access === 'ocean').every(s => !s.unoccupied));
 });
 
 test('District placement conserves the inventory, keeps offshore deposits at sea and protects openings', async () => {
