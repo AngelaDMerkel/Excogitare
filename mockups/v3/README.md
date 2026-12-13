@@ -46,7 +46,7 @@ Shared desktop/mobile Save export/parse checks passed for all six samples and an
 
 ## Refine
 
-Import a local `.Civ5Map`, select a map area, preview Add woodland or Lower mountains, or check tile legality. Choose corrections and compare original/proposed before applying. Map details includes an example with illegal placements. The original remains in map history.
+Select a region, rectangle, custom boundary or tile on the current map or an imported `.Civ5Map`. **Regenerate** rerolls the selected landscape or one layer. **Try another** uses the same accepted map. **Modify** lets you set land terrain, relief, cover, water depth, ice and deposits. Compare Original and Proposed before applying. The selection is retained after Apply. Map details includes an example with illegal placements for Check & repair.
 
 Import uses the existing parser. Checks reuse feature/resource/wonder placement rules plus flat-water validation. Corrections remove incompatible items or flatten raised water. Full structural recovery, hydrology repair, exhaustive mod compatibility and game validation are outside this V3 implementation.
 
@@ -126,7 +126,7 @@ Extended dimensions are covered by `tests/v3-dimensions.test.ts`, included in `p
 
 ## Approved Refine controls
 
-`refine.js` and `refine.css` implement 04 in the active pages. Editing and selection use `lib/v3/refine.ts` and `lib/v3/refine-selection.ts` through the shared browser adapter. Generate and Refine share the anchored dropdown implementation. The footer stays within the existing sidebar frame. Local changes require a target; global changes act on the whole map. Previews preserve accepted data, and Apply creates a normal history snapshot. Undo/Redo operates within the current editing session and restores an evicted original when necessary without exceeding the history limit.
+`refine.js` and `refine.css` use `lib/v3/area-regeneration.ts`, `lib/v3/refine.ts` and `lib/v3/refine-selection.ts` through the shared browser adapter. Generate and Refine share the anchored dropdowns. The footer stays within the existing sidebar frame. Local edits need a selection. Global changes act on the whole map. Previews preserve accepted data, and Apply creates a normal history snapshot. Undo and Redo operate within the current editing session and restore an evicted original when necessary without exceeding the history limit.
 
 The original Refine studies remain under `refine-studies/` as design references. Their illustrative edit implementations are not loaded by production.
 

@@ -79,28 +79,41 @@ Work on the current map or choose **Import** to open a `.Civ5Map`. You can also 
 
 ### Local refinement
 
-![Refine controls with a connected woodland region selected for thinning](docs/images/v3-refine-controls.png)
+To reroll part of a map, open **Refine → Local refinement**, set **Select by** to **Area** and drag a rectangle across the map. Leave **Action** on **Regenerate** and **Target** on **Landscape**, then choose **Preview regeneration**.
 
-*The outlined region is the target. Its tile count appears beside Local refinement.*
+![Landscape regeneration preview with the selected rectangle outlined and changed tiles marked](docs/images/v3-area-regeneration.jpg)
 
-Choose **Select by**:
+*The outline encloses 576 tiles. This variation changes 198 of them. Try another starts again from the accepted map and keeps the same selection.*
+
+Use **Original** and **Proposed** to compare. Choose **Apply** to keep the preview, **Try another** for a different roll, or **Discard** to return to the controls. If a small selection has no different result, the current preview stays available. Saving during a preview downloads the last accepted map.
 
 | Selection | How to use it |
 |---|---|
-| **Geographic region** | Choose a region type, then click the map. Shift-click adds a region; Alt/Option-click removes one. |
-| **Area** | Drag a rectangle, or click custom-boundary corners and choose **Finish boundary**. Enter finishes; Escape cancels an unfinished boundary. |
+| **Geographic region** | Choose a region type, then click the map. Shift-click adds a region. Alt/Option-click removes one. |
+| **Area** | Drag a rectangle, or choose **Custom boundary**, click the corners and select **Finish boundary**. Backspace removes the last corner, Enter finishes and Escape cancels. |
 | **Single tile** | Click one hex. |
 
-Choose a **Category**, **Change** and, where available, **Strength**. You can adjust woodland, hills, marshes, oases and deposits, or work on the connections between regions.
+#### Regenerate
 
-- **Terrain → Open a pass** lowers the fewest selected peaks that join two disconnected land areas. It protects river sources. Use **Lower mountains** for a broader change.
-- **Regenerate → Climate** recalculates land terrain using nearby water, slopes and biomes. **Vegetation** changes plant cover separately. The coastline stays in place.
-- **Water → Restore river flow** corrects reversed edges on a fully selected river with one clear outlet. Choose **River system** under **Region type** to follow both banks.
-- **Starts → Review starting balance** opens the current map’s starting regions.
+**Landscape** rebuilds hills, peaks, climate and vegetation on land, and depth and ice on water. It keeps deposits in place. Choose **Relief**, **Climate**, **Vegetation** or **Water** to reroll just that part of the landscape. **Resources** redistributes existing deposits within the selection while keeping types, quantities and starting-region budgets.
 
-![Regional climate preview showing exactly which tiles would change](docs/images/v3-regional-climate.jpg)
+The editor reads neighbouring tiles for context. Only selected tiles can change. The shoreline, river channels, starts, cities and natural wonders stay in place. [See a climate-only preview](docs/images/v3-regional-climate.jpg).
 
-Select **Preview local changes**, compare **Original / Proposed**, then **Apply** or **Discard**. The preview reports changed tiles and content removals. Apply creates a history snapshot; **Undo / Redo** steps through accepted edits in the current editing session. Importing or restoring another map starts a new undo sequence.
+#### Modify
+
+Choose **Action → Modify**, then pick a **Category** and **Change**. For example, choose **Terrain → Desert** to paint eligible land, **Relief → Make hills** to raise a plain, or **Resources → Place deposit** to choose a resource from the map. Strong placement fills every eligible empty tile.
+
+![Refine controls with a connected woodland region selected for thinning](docs/images/v3-refine-controls.png)
+
+*To thin a forest, select a Woodland region and choose Vegetation → Thin woodland.*
+
+- **Relief → Open a pass** lowers the fewest eligible peaks that join two disconnected land areas. River sources are protected.
+- **Water** changes depth or sea ice on existing water tiles. **Restore river flow** corrects reversed edges on a fully selected river with one clear outlet.
+- **Starts** opens a map-wide review of starting balance.
+
+Where shown, **Strength** controls how much eligible terrain to target. Light targets 20%, Moderate 50% and Strong 100%. The actual number of changes depends on the existing terrain and placement rules. Check the preview for removals, especially when painting over vegetation or removing deposits.
+
+**Apply** adds a history snapshot and keeps the selection ready for another edit. **Undo** and **Redo** step through accepted edits in the current session. Importing or restoring a different map starts a new undo sequence.
 
 ### Global changes
 
