@@ -1,4 +1,4 @@
-// Prototype adapter over the existing parser and placement rules. No generator.
+// Browser adapter for map files, display layers, refinement and placement checks.
 import { parseCiv5Map, serializeCiv5Map, updateCiv5Map, inspectCiv5MapStructure, type Civ5Map, type Civ5Tile } from '../../lib/civ5-map.ts';
 import { featurePlacementVerdict, resourcePlacementVerdict, wonderPlacementVerdict, isWaterTerrain } from '../../lib/civ5-rules.ts';
 
@@ -6,6 +6,7 @@ export { parseCiv5Map as parse, isWaterTerrain };
 export { analyseMapLayers, settlementLayerValues, mapResourceCategory } from '../../lib/v3/map-layers.ts';
 export { strategicAssessment } from '../../lib/v3/opportunities.ts';
 export { refineLocal, refineGlobal, reviewEdit } from '../../lib/v3/refine.ts';
+export { regenerateArea } from '../../lib/v3/area-regeneration.ts';
 export { refineGeometry } from '../../lib/v3/refine-selection.ts';
 export function inspect(map: Civ5Map) {
   const issues: Array<{ id: string; index: number; title: string; detail: string; action: string; changes: Partial<Civ5Tile> }> = [];

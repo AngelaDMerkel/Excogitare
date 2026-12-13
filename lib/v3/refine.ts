@@ -1,5 +1,5 @@
 import { shortestPass, regionalClimate, restoreFlow } from './regional.ts';
-import type { TileProtectionMask } from '../authoring-schema.ts';
+import type { ProtectionChannel, TileProtectionMask } from '../authoring-schema.ts';
 import { deterministicPassSeed } from '../generation-pass-graph.ts';
 import { reconstructCiv5RiverEdgeSystems } from '../rivers.ts';
 import { openingAreas } from './openings.ts';
@@ -9,7 +9,14 @@ import { adjacency, noise, components } from './spatial.ts';
 import { mapResourceCategory } from './map-layers.ts';
 
 export type RefineStrength = 'light' | 'moderate' | 'strong';
-export type LocalRefinement = 'crossing' | 'biome' | 'cover' | 'flow' | 'pass' | 'flatten' | 'woodland' | 'thin' | 'drain' | 'oasis' | 'redistribute';
+const channels = {
+  grass: 'CLIMATE', plains: 'CLIMATE', desert: 'CLIMATE', tundra: 'CLIMATE', snow: 'CLIMATE', biome: 'CLIMATE',
+  hills: 'ELEVATION', mountains: 'ELEVATION', flat: 'ELEVATION', crossing: 'ELEVATION', pass: 'ELEVATION', flatten: 'ELEVATION',
+  woodland: 'FEATURES', jungle: 'FEATURES', marsh: 'FEATURES', thin: 'FEATURES', drain: 'FEATURES', oasis: 'FEATURES', cover: 'FEATURES',
+  coast: 'TOPOLOGY', ocean: 'TOPOLOGY', freeze: 'FEATURES', thaw: 'FEATURES', flow: 'HYDROLOGY',
+  redistribute: 'CONTENT', removeDeposit: 'CONTENT',
+} as const satisfies Record<string, ProtectionChannel>;
+export type LocalRefinement = keyof typeof channels | `deposit:${string}`;
 export type GlobalRefinement = {
   climate: 'unchanged' | 'cooler' | 'warmer' | 'drier' | 'wetter';
   relief: 'unchanged' | 'flatter' | 'rugged' | 'lower';
@@ -20,20 +27,20 @@ export type GlobalRefinement = {
 export type RefineResult = { skipped: number; affectedOpenings: number; effect?: string; map: Civ5Map; changed: number[]; removedFeatures: number; removedResources: number; movedResources: number; addedResources: number };
 const strengths = { light: .2, moderate: .5, strong: 1 };
 
-function selected(map: Civ5Map, indices: number[]) {
+export function selected(map: Civ5Map, indices: number[]) {
   if (indices.some(i => !Number.isInteger(i) || i < 0 || i >= map.tiles.length)) throw new Error('Select the area again; this selection belongs to another map.');
   return [...new Set(indices)];
 }
 function newPlacementError(map: Civ5Map, before: Civ5Tile, after: Civ5Tile) {
   return [featurePlacementVerdict, resourcePlacementVerdict, wonderPlacementVerdict].some(check => check(map, before).valid && !check(map, after).valid);
 }
-function fraction(strength: RefineStrength) {
+export function fraction(strength: RefineStrength) {
   if (!Object.hasOwn(strengths, strength)) throw new Error('Choose a valid refinement strength.');
   return strengths[strength];
 }
-function rank(map: Civ5Map, indices: number[], amount: number, score: (i: number) => number = () => 0) {
+function rank(map: Civ5Map, indices: number[], amount: number, score: (i: number) => number = () => 0, variation = 1) {
   // Coherent spatial variation avoids a row-order bias; existing geography supplies the main rank.
-  const seed = deterministicPassSeed(map.generation?.seed || map.name, 'V3:refine', 1);
+  const seed = deterministicPassSeed(map.generation?.seed || map.name, 'V3:refine', 1, variation);
   const value = (i: number) => score(i) + noise(i % map.width / 5, Math.floor(i / map.width) / 5, seed) * .25;
   return [...indices].map(i => ({ i, score: value(i) })).sort((a, b) => b.score - a.score || a.i - b.i).slice(0, Math.ceil(indices.length * amount)).map(x => x.i);
 }
@@ -68,17 +75,25 @@ function occupied(map: Civ5Map) {
   return new Set([...map.startLocations, ...(map.cities ?? [])].map(s => s.y * map.width + s.x));
 }
 
+export function protectedSites(map: Civ5Map) {
+  const sites = occupied(map);
+  map.tiles.forEach((tile, index) => {
+    if (tile.wonder !== 255 || tile.route || tile.improvement) sites.add(index);
+  });
+  return sites;
+}
+
 function headwaters(map: Civ5Map) {
   return new Set(map.tiles.some(t => t.river) ? reconstructCiv5RiverEdgeSystems(map).flatMap(s => s.sourceTileIndices) : []);
 }
 
-function relocate(map: Civ5Map, indices: number[], amount: number, graph: number[][]) {
+function relocate(map: Civ5Map, indices: number[], amount: number, graph: number[][], variation = 1) {
   const reserved = occupied(map);
   const owner = new Int32Array(map.tiles.length).fill(-1);
   openingAreas(map, graph).forEach((area, player) => area.forEach(i => { owner[i] = player; }));
-  const sources = rank(map, indices.filter(i => map.tiles[i].resource !== 255 && map.tiles[i].wonder === 255 && !reserved.has(i)), amount);
+  const sources = rank(map, indices.filter(i => map.tiles[i].resource !== 255 && map.tiles[i].wonder === 255 && !reserved.has(i)), amount, undefined, variation);
   const targets = rank(map, indices.filter(i => !reserved.has(i) && map.tiles[i].resource === 255 && map.tiles[i].wonder === 255 &&
-    map.tiles[i].elevation < 2 && !/ICE|OASIS/.test(map.features[map.tiles[i].feature] ?? '')), 1);
+    map.tiles[i].elevation < 2 && !/ICE|OASIS/.test(map.features[map.tiles[i].feature] ?? '')), 1, undefined, variation);
   // A move must stay in the same reachable opening (or outside all of them).
   const pools = new Map<string, number[]>();
   let moved = 0;
@@ -97,35 +112,57 @@ function relocate(map: Civ5Map, indices: number[], amount: number, graph: number
 }
 
 export function refineLocal(source: Civ5Map, action: LocalRefinement, indices: number[], strength: RefineStrength = 'moderate', mask?: TileProtectionMask, variation = 1): RefineResult {
-  if (!['crossing','biome','cover','flow','pass','flatten','woodland','thin','drain','oasis','redistribute'].includes(action)) throw new Error('Choose a valid local adjustment.');
+  const deposit = typeof action === 'string' && action.startsWith('deposit:');
+  if (!deposit && !Object.hasOwn(channels, action)) throw new Error('Choose a valid local adjustment.');
+  if (!Number.isSafeInteger(variation) || variation < 1) throw new Error('Choose a valid variation.');
   const requested = selected(source, indices), amount = fraction(strength);
   if (!requested.length) throw new Error('Select a region, area or tile before previewing a local change.');
   if (mask && (mask.width !== source.width || mask.height !== source.height)) throw new Error('The protection mask belongs to another map.');
-  const peaks = action === 'pass' || action === 'crossing' ? headwaters(source) : new Set<number>();
-  const channel = action === 'pass' || action === 'flatten' || action === 'crossing' ? 'ELEVATION' :
-    action === 'flow' ? 'HYDROLOGY' : action === 'biome' ? 'CLIMATE' : action === 'redistribute' ? 'CONTENT' : 'FEATURES';
-  const scope = requested.filter(i => !peaks.has(i) && !mask?.channels[channel][i]);
+  const channel = deposit ? 'CONTENT' : channels[action as keyof typeof channels];
+  // Flow repair only changes direction bits. It must see the entire selected
+  // drainage tree, including riverbanks that also contain a start or city.
+  const protectedTiles = action === 'flow' ? new Set<number>() : protectedSites(source);
+  if (channel === 'ELEVATION') for (const i of headwaters(source)) protectedTiles.add(i);
+  const scope = requested.filter(i => !protectedTiles.has(i) && !mask?.channels[channel][i]);
   let skipped = requested.length - scope.length;
   const map = draft(source, scope), graph = adjacency(map);
   if (action === 'redistribute') {
-    const moves = relocate(map, scope, amount, graph);
+    const moves = relocate(map, scope, amount, graph, variation);
     return reviewEdit(source, map, scope, moves.moved, skipped + moves.skipped);
   }
   if (action === 'flow') {
     const repair = restoreFlow(map, new Set(scope));
     return reviewEdit(source, map, scope, 0, skipped + repair.skipped, repair.corrected ? 'Flow restored' : 'Select an entire river with reversed flow and one clear outlet.');
   }
-  const reserved = occupied(map);
   const climate = action === 'biome' || action === 'cover' ? regionalClimate(source, graph, variation) : undefined;
-  const forest = map.features.indexOf('FEATURE_FOREST'), oasis = map.features.indexOf('FEATURE_OASIS');
-  if (action === 'woodland' && forest < 0) throw new Error('This map has no forest definition.');
-  if (action === 'oasis' && oasis < 0) throw new Error('This map has no oasis definition.');
+  // Imported files can reorder or omit definitions. Never write an assumed ID.
+  const terrain = (channel === 'CLIMATE' && !climate) || channel === 'TOPOLOGY'
+    ? map.terrains.indexOf('TERRAIN_' + action.toUpperCase()) : undefined;
+  const featureType = action === 'woodland' ? 'FOREST' : action === 'freeze' ? 'ICE' :
+    action === 'jungle' || action === 'oasis' || action === 'marsh' ? action.toUpperCase() : undefined;
+  const addition = featureType ? map.features.indexOf('FEATURE_' + featureType) : undefined;
+  const resource = deposit ? map.resources.indexOf(action.slice('deposit:'.length)) : undefined;
+  if ([terrain, addition].some(id => id !== undefined && (id < 0 || id >= 255)) || (resource !== undefined &&
+      (resource < 0 || resource >= 255 || mapResourceCategory(map.resources[resource]) === 'other'))) {
+    throw new Error('This map has no supported definition for that change.');
+  }
   const candidates = new Map<number, Civ5Tile>();
+  const waterAction = channel === 'TOPOLOGY' || action === 'freeze' || action === 'thaw';
   for (const i of scope) {
-    const original = map.tiles[i]; if (isWaterTerrain(map, original) || original.wonder !== 255) continue;
+    const original = map.tiles[i];
+    if (channel !== 'CONTENT' && isWaterTerrain(map, original) !== waterAction) continue;
     const tile = { ...original }, feature = map.features[tile.feature] ?? '';
-    if (action === 'crossing' && tile.elevation === 2 && !reserved.has(i)) tile.elevation = 1;
-    else if (climate) {
+    if (terrain !== undefined) {
+      if (tile.terrain === terrain) continue;
+      tile.terrain = terrain;
+    } else if (resource !== undefined) {
+      if (tile.resource !== 255 || /ICE|OASIS/.test(feature)) continue;
+      tile.resource = resource;
+      tile.resourceAmount = mapResourceCategory(map.resources[resource]) === 'strategic' ? 2 : 1;
+    } else if (action === 'removeDeposit' && tile.resource !== 255) {
+      tile.resource = 255;
+      tile.resourceAmount = 0;
+    } else if (climate) {
       const proposed = climate(i);
       if (action === 'biome') {
         if (proposed.terrain === tile.terrain) continue;
@@ -138,13 +175,21 @@ export function refineLocal(source: Civ5Map, action: LocalRefinement, indices: n
         tile.feature = proposed.feature;
       }
     }
-    else if (action === 'pass' && tile.elevation === 2) tile.elevation = 1;
+    else if ((action === 'pass' || action === 'crossing') && tile.elevation === 2) tile.elevation = 1;
     else if (action === 'flatten' && tile.elevation === 1) tile.elevation = 0;
-    else if (action === 'woodland' && tile.feature === 255) tile.feature = forest;
-    else if (action === 'oasis' && tile.feature === 255) tile.feature = oasis;
+    else if (action === 'hills' && tile.elevation !== 1) tile.elevation = 1;
+    else if (action === 'flat' && tile.elevation !== 0) tile.elevation = 0;
+    else if (action === 'mountains' && tile.elevation !== 2) tile.elevation = 2;
+    else if (addition !== undefined && tile.feature === 255 && (action !== 'freeze' || tile.resource === 255)) tile.feature = addition;
     else if (action === 'thin' && /FOREST|JUNGLE/.test(feature)) tile.feature = 255;
     else if (action === 'drain' && /MARSH/.test(feature)) tile.feature = 255;
+    else if (action === 'thaw' && /ICE/.test(feature)) tile.feature = 255;
     else continue;
+    // Direct terrain painting may clear ordinary vegetation. Regenerating a
+    // single layer must instead respect every other layer, including cover.
+    if ((terrain !== undefined || channel === 'ELEVATION') && !mask?.channels.FEATURES[i] &&
+        /FOREST|JUNGLE|MARSH/.test(feature) && featurePlacementVerdict(map, original).valid &&
+        !featurePlacementVerdict(map, tile).valid) tile.feature = 255;
     if (!newPlacementError(map, original, tile)) candidates.set(i, tile);
     else skipped++;
   }

@@ -114,7 +114,8 @@ test('Open a pass cuts the minimum selected peaks, respects locks and proves a c
   assert.deepEqual(refineLocal({ ...map, wraps: true }, 'crossing', ridge).changed, []);
 });
 
-test('Regeneration uses the existing coast and changes only the requested regional channel', () => {
+test('Regeneration uses the existing coast and changes only the requested regional channel', async () => {
+  const { regenerateArea } = await import('../lib/v3/area-regeneration.ts');
   const map = fixture();
   map.tiles[20].terrain = 1;
   map.tiles[19].elevation = 2;
@@ -126,7 +127,7 @@ test('Regeneration uses the existing coast and changes only the requested region
   for (const action of ['biome','cover'] as const) {
     const edit = refineLocal(map, action, selection, 'strong');
     assert.ok(edit.changed.length);
-    assert.deepEqual(edit, refineLocal(map, action, selection, 'strong'));
+    assert.deepEqual(edit, regenerateArea(map, selection, action, 'strong', 1));
     assert.notDeepEqual(edit.changed, refineLocal(map, action, selection, 'strong', undefined, 7).changed);
     const key = action === 'biome' ? 'terrain' : 'feature';
     map.tiles.forEach((t, i) => {
@@ -152,4 +153,195 @@ test('River selection and flow repair follow edge vertices and preserve unrelate
   assert.deepEqual(edit.changed, [owner]);
   assert.deepEqual(edit.map, map);
   assert.deepEqual(refineLocal(map, 'flow', region).changed, []);
+});
+
+test('Landscape regeneration varies the selected land and sea without rewriting occupied tiles or the accepted map', async () => {
+  const { regenerateArea } = await import('../lib/v3/area-regeneration.ts');
+  const map = fixture();
+  map.cities = [{ id: 0, name: 'Harbour', x: 2, y: 1, owner: 0, population: 3, recordValid: true, duplicate: false }];
+  map.tiles[11].wonder = 0;
+  map.tiles[12].route = 'ROUTE_ROAD';
+  map.tiles[13].improvement = 'IMPROVEMENT_FARM';
+  map.tiles[18].river = 9;
+  Object.assign(map.tiles[19], { resource: 0, resourceAmount: 1 });
+  for (let i = 24; i < 40; i++) map.tiles[i].terrain = 0;
+  Object.assign(map.tiles[30], { resource: 2, resourceAmount: 1 });
+  for (let i = 40; i < 48; i++) Object.assign(map.tiles[i], { terrain: 3, elevation: 1, feature: 0 });
+  const scope = Array.from({ length: 48 }, (_, i) => i + 8);
+  const original = structuredClone(map);
+  const edit = regenerateArea(map, scope, 'landscape', 'strong', 1);
+  assert.deepEqual(edit, regenerateArea(map, scope, 'landscape', 'strong', 1));
+  assert.deepEqual(edit, regenerateArea(map, [...scope, 27].reverse(), 'landscape', 'strong', 1));
+  const light = regenerateArea(map, scope, 'landscape', 'light', 1);
+  assert.ok(light.changed.length > 0 && light.changed.length < edit.changed.length);
+  assert.notDeepEqual(edit.map.tiles, regenerateArea(map, scope, 'landscape', 'strong', 2).map.tiles);
+  assert.deepEqual(map, original);
+  assert.deepEqual({ ...edit.map, tiles: map.tiles }, original);
+  const actual: number[] = [];
+  map.tiles.forEach((tile, i) => {
+    const next = edit.map.tiles[i];
+    if (!scope.includes(i) || [9, 10, 11, 12, 13, 19, 30, 54].includes(i)) assert.deepEqual(next, tile);
+    if (tile.river) assert.equal(next.elevation, tile.elevation);
+    assert.equal(next.terrain < 2, tile.terrain < 2);
+    assert.deepEqual({ ...next, terrain: tile.terrain, elevation: tile.elevation, feature: tile.feature }, tile);
+    assert.ok(featurePlacementVerdict(edit.map, next).valid && resourcePlacementVerdict(edit.map, next).valid);
+    if (next.terrain !== tile.terrain || next.elevation !== tile.elevation || next.feature !== tile.feature) actual.push(i);
+  });
+  assert.deepEqual([...edit.changed].sort((a, b) => a - b), actual);
+  assert.equal(edit.removedFeatures, actual.filter(i => map.tiles[i].feature !== 255 && edit.map.tiles[i].feature === 255).length);
+  assert.ok(actual.some(i => map.tiles[i].terrain < 2));
+  for (const key of ['terrain', 'elevation', 'feature'] as const) {
+    assert.ok(actual.some(i => map.tiles[i].terrain >= 2 && map.tiles[i][key] !== edit.map.tiles[i][key]), key);
+  }
+});
+
+test('Relief regeneration changes only elevation and honours a mask on otherwise eligible tiles', async () => {
+  const { regenerateArea } = await import('../lib/v3/area-regeneration.ts');
+  const { emptyProtectionState, protectTiles } = await import('../lib/map-protection.ts');
+  const map = fixture();
+  map.tiles[20].terrain = 1;
+  const scope = Array.from({ length: 48 }, (_, i) => i);
+  const baseline = regenerateArea(map, scope, 'relief', 'strong', 3);
+  assert.ok(baseline.changed.length > 1);
+  const locked = baseline.changed[0];
+  const mask = protectTiles(emptyProtectionState(), map.width, map.height, [locked], ['ELEVATION']).tileMask;
+  assert.deepEqual(regenerateArea(map, [locked], 'relief', 'strong', 3, mask).changed, []);
+  const single = regenerateArea(map, [locked, locked], 'relief', 'strong', 3);
+  assert.deepEqual(single.changed, [locked]);
+  assert.notEqual(single.map.tiles[locked].elevation, regenerateArea(map, [locked], 'relief', 'strong', 4).map.tiles[locked].elevation);
+  const edit = regenerateArea(map, scope, 'relief', 'strong', 3, mask);
+  assert.ok(edit.changed.length > 0);
+  assert.ok(edit.skipped > 0);
+  map.tiles.forEach((tile, i) => {
+    const next = edit.map.tiles[i];
+    if (!scope.includes(i) || i === locked || i === 20) assert.deepEqual(next, tile);
+    assert.equal(edit.changed.includes(i), next.elevation !== tile.elevation);
+    assert.deepEqual({ ...next, elevation: tile.elevation }, tile);
+  });
+});
+
+test('Water regeneration varies depth and ice only on selected water and survives a Civ5Map round trip', async () => {
+  const { regenerateArea } = await import('../lib/v3/area-regeneration.ts');
+  const map = fixture();
+  for (let i = 16; i < 48; i++) Object.assign(map.tiles[i], { terrain: 0, feature: 3 });
+  const original = serializeCiv5Map(map);
+  const imported = parseCiv5Map(original, map.name);
+  const scope = Array.from({ length: 34 }, (_, i) => i + 8);
+  const edit = regenerateArea(imported, scope, 'water', 'strong', 2);
+  assert.ok(edit.changed.some(i => edit.map.tiles[i].terrain === 1));
+  assert.ok(edit.changed.some(i => edit.map.tiles[i].feature === 255));
+  imported.tiles.forEach((tile, i) => {
+    const next = edit.map.tiles[i];
+    if (!scope.includes(i) || tile.terrain >= 2) assert.deepEqual(next, tile);
+    else {
+      assert.ok(next.terrain < 2 && [3, 255].includes(next.feature));
+      assert.deepEqual({ ...next, terrain: tile.terrain, feature: tile.feature }, tile);
+    }
+  });
+  const restored = parseCiv5Map(updateCiv5Map(original, edit.map), map.name);
+  assert.deepEqual(restored.tiles, edit.map.tiles);
+  assert.equal(restored.description, imported.description);
+});
+
+test('Area regeneration rejects invalid scopes and foreign masks without falling back to the whole map', async () => {
+  const { regenerateArea } = await import('../lib/v3/area-regeneration.ts');
+  const { emptyProtectionState, protectTiles } = await import('../lib/map-protection.ts');
+  const map = fixture(), before = structuredClone(map);
+  for (const scope of [[], [4, -1], [4, 64], [4, 1.5]]) {
+    assert.throws(() => regenerateArea(map, scope, 'landscape', 'moderate', 1), /select|map/i);
+  }
+  const foreign = protectTiles(emptyProtectionState(), 7, 8, [4], ['CLIMATE']).tileMask;
+  assert.throws(() => regenerateArea(map, [4], 'landscape', 'moderate', 1, foreign), /mask|map/i);
+  assert.throws(() => regenerateArea(map, [4], 'landscape', 'moderate', NaN), /variation/i);
+  const ineligible = regenerateArea(map, [4, 4], 'water', 'strong', 1);
+  assert.deepEqual(ineligible.changed, []);
+  assert.equal(ineligible.skipped, 1);
+  assert.match(ineligible.effect ?? '', /water/i);
+  assert.deepEqual(map, before);
+});
+
+test('Direct terrain and relief edits are scoped, respect definitions and report vegetation removals', async () => {
+  const { emptyProtectionState, protectTiles } = await import('../lib/map-protection.ts');
+  const map = fixture();
+  map.terrains.reverse();
+  for (const tile of map.tiles) tile.terrain = map.terrains.indexOf('TERRAIN_GRASS');
+  map.tiles[10].terrain = map.terrains.indexOf('TERRAIN_OCEAN');
+  for (const i of [8, 11]) map.tiles[i].feature = 0;
+  map.tiles[12].resource = 0;
+  map.tiles[12].resourceAmount = 1;
+  map.tiles[13].route = 'ROUTE_ROAD';
+  map.tiles[14].wonder = 0;
+  const mask = protectTiles(emptyProtectionState(), 8, 8, [11], ['FEATURES']).tileMask;
+  const original = structuredClone(map);
+  const scope = [8,9,10,11,12,13,14,15,15];
+  const edit = refineLocal(map, 'desert', scope, 'strong', mask);
+  assert.deepEqual(edit.changed, [8,12,15]);
+  assert.equal(edit.removedFeatures, 1);
+  assert.equal(edit.removedResources, 0);
+  const hills = refineLocal(map, 'hills', scope, 'strong');
+  assert.deepEqual(hills.changed, [8,11,15]);
+  const mountains = refineLocal(map, 'mountains', scope, 'strong');
+  assert.equal(mountains.removedFeatures, 2);
+  assert.equal(mountains.map.tiles[12].elevation, 0);
+  assert.deepEqual(refineLocal(mountains.map, 'flat', scope, 'strong').map.tiles[15], map.tiles[15]);
+  map.tiles.forEach((before, i) => {
+    assert.deepEqual(edit.map.tiles[i], [8,12,15].includes(i) ?
+      { ...before, terrain: map.terrains.indexOf('TERRAIN_DESERT'), feature: 255 } : before);
+  });
+  assert.deepEqual(map, original);
+  for (const key of ['grass','plains','desert','snow','tundra'] as const) {
+    const painted = refineLocal(map, key, [15]).map.tiles[15];
+    assert.equal(map.terrains[painted.terrain], 'TERRAIN_' + key.toUpperCase());
+  }
+  assert.throws(() => refineLocal({ ...map, terrains: [] }, 'grass', [0]), /definition/);
+});
+
+test('Direct vegetation and water changes keep land and sea separate even with mixed selections', () => {
+  const map = fixture();
+  map.tiles[1].terrain = 0;
+  map.tiles[2].terrain = 4;
+  map.tiles[3].elevation = 1;
+  map.tiles[4].terrain = 1;
+  map.tiles[4].resource = 2;
+  const scope = [0, 1, 2, 3, 4];
+  assert.deepEqual(refineLocal(map, 'jungle', scope, 'strong').changed, [0,3]);
+  assert.deepEqual(refineLocal(map, 'marsh', scope, 'strong').changed, [0]);
+  assert.deepEqual(refineLocal(map, 'coast', scope, 'strong').changed, [1]);
+  assert.deepEqual(refineLocal(map, 'ocean', scope, 'strong').changed, [4]);
+  const frozen = refineLocal(map, 'freeze', scope, 'strong');
+  assert.deepEqual(frozen.changed, [1]);
+  const thawed = refineLocal(frozen.map, 'thaw', scope, 'strong');
+  assert.equal(thawed.removedFeatures, 1);
+  assert.deepEqual(thawed.map.tiles, map.tiles);
+});
+
+test('Selected deposits use legal unoccupied sites, reroll deterministically and survive export', async () => {
+  const { regenerateArea } = await import('../lib/v3/area-regeneration.ts');
+  const map = fixture();
+  const scope = Array.from({length: 48}, (_, i) => i);
+  map.tiles[0].terrain = 1;
+  map.tiles[1].elevation = 2;
+  map.tiles[2].improvement = 'IMPROVEMENT_FARM';
+  map.tiles[3].resource = 0;
+  map.tiles[3].resourceAmount = 1;
+  assert.throws(() => refineLocal(map, 'deposit:RESOURCE_MISSING', scope), /definition/);
+  const fish = refineLocal(map, 'deposit:RESOURCE_FISH', scope, 'strong');
+  assert.deepEqual(fish.changed, [0]);
+  const iron = refineLocal(map, 'deposit:RESOURCE_IRON', scope, 'light');
+  assert.ok(iron.addedResources > 0);
+  for (const i of iron.changed) {
+    assert.ok(scope.includes(i) && ![0,1,2,3,9].includes(i));
+    assert.equal(iron.map.tiles[i].resourceAmount, 2);
+    assert.equal(iron.map.tiles[i].resource, 1);
+    assert.ok(resourcePlacementVerdict(map, iron.map.tiles[i]).valid);
+  }
+  const reroll = (v: number) => regenerateArea(iron.map, scope, 'resources', 'strong', v);
+  assert.deepEqual(reroll(1), reroll(1));
+  assert.notDeepEqual(reroll(1).map.tiles, reroll(2).map.tiles);
+  assert.deepEqual(deposits(reroll(2).map), deposits(iron.map));
+  const cleared = refineLocal(iron.map, 'removeDeposit', iron.changed, 'strong');
+  assert.equal(cleared.removedResources, iron.addedResources);
+  assert.deepEqual(cleared.map.tiles, map.tiles);
+  const parsed = parseCiv5Map(serializeCiv5Map(iron.map), map.name);
+  assert.deepEqual(deposits(parsed), deposits(iron.map));
 });
