@@ -114,3 +114,27 @@ test('District placement conserves the inventory, keeps offshore deposits at sea
   const hills = map.tiles.filter(t=>[1,2].includes(t.resource));
   assert.ok(hills.filter(t=>t.elevation===1).length > hills.length / 2);
 });
+
+test('Nearby sites give way to comparable districts across the map, including at the seam', async () => {
+  const { selectDestinations } = await import('../lib/v3/opportunities.ts');
+  const map = fixture(64, 32);
+  map.wraps = true;
+  const sites = ([1, 59, 24] as const).map((x, i) => ({
+    index: x + 10 * map.width, kind: i === 0 ? 'crossing' as const : 'valley' as const,
+    contested: false, unoccupied: false, access: 'land' as const, deposits: 2, value: 20 - i,
+  }));
+  assert.deepEqual(selectDestinations(map, sites, 2), [sites[0], sites[2]]);
+  assert.deepEqual(selectDestinations(map, sites, 0), []);
+});
+
+test('Balanced ranking accounts for wide differences in room to expand', async () => {
+  const { candidatePenalty } = await import('../lib/v3/assessment.ts');
+  const { generateV3 } = await import('../lib/v3/generate.ts');
+  const { provenance: { assessment, plan } } = generateV3({ mode: 'STANDARD', parameters: { size: 'TINY' } }, 'room');
+  const equal = { ...assessment, starts: assessment.starts.map(s => ({ ...s, expansionLand: 60 })) };
+  const blocked = structuredClone(equal);
+  blocked.starts[0].expansionLand = 28;
+  assert.ok(candidatePenalty(blocked, plan) > candidatePenalty(equal, plan));
+  const uneven = { ...plan, asymmetric: true };
+  assert.equal(candidatePenalty(blocked, uneven), candidatePenalty(equal, uneven));
+});

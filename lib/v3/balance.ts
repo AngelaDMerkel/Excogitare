@@ -7,7 +7,7 @@ import { isPassableLand, resourcePlacementVerdict, isWaterTerrain } from '../civ
 import { generationOptionsFromRecipe } from '../generation-recipe.ts';
 import { regenerateMapContent, enforceGeneratedPlacementLegality } from '../map-generator.ts';
 import { landRegions, preferredGroups } from './contact.ts';
-import { analyseMapLayers } from './map-layers.ts';
+import { analyseMapLayers, openingTerrainValue } from './map-layers.ts';
 import { adjacency, distance, reachable } from './spatial.ts';
 import { randomStream, type V3Request } from './request.ts';
 import type { V3Plan } from './plan.ts';
@@ -28,7 +28,15 @@ export function placeV3Starts(source: Civ5Map, request: V3Request, plan: V3Plan)
   const usedRegions = new Set<number>();
   const targetGroup = slots.flatMap((count, id) => Array<number>(count).fill(id));
   const openingCache = new Map<number, number>();
-  const quality = (i: number) => { if (!openingCache.has(i)) openingCache.set(i, reachable(map, graph, i, 3).reduce((score, j) => score + (/GRASS|PLAINS/.test(map.terrains[map.tiles[j].terrain]) ? 1.4 : .7), 0)); return openingCache.get(i)!; };
+  // Use the same terrain weights as the final assessment. The balance
+  // pass replaces early deposits, so they must not bias the site search.
+  const quality = (i: number) => {
+    if (!openingCache.has(i)) {
+      const area = reachable(map, graph, i, 3);
+      openingCache.set(i, openingTerrainValue(map, area, false));
+    }
+    return openingCache.get(i)!;
+  };
   const originalMajors = source.startLocations.filter(s => !s.cityState);
   // When the strategic model has made a network of homes and frontiers,
   // site within those regions instead of discarding the network's anchors.
@@ -89,6 +97,9 @@ export function placeV3Starts(source: Civ5Map, request: V3Request, plan: V3Plan)
     const shortlist = candidates.slice(first, first + shortlistLength);
     const sheltered = player % 2 === 0;
     const role = portfolios[(offset + player) % portfolios.length];
+    // Avoid a rich start on a small peninsula when its neighbours have
+    // whole interiors to settle. Allow ample variation within that range.
+    const reference = selected.reduce((sum, j) => sum + profile(j).open, 0) / Math.max(1, selected.length);
     const scores = new Map<number, number>();
     for (const i of shortlist) {
       const site = profile(i);
@@ -102,9 +113,10 @@ export function placeV3Starts(source: Civ5Map, request: V3Request, plan: V3Plan)
           : role === 'upland' ? Math.min(6, site.hills * .6)
             : Math.min(6, site.open / 18) + Math.min(3, site.food / 6);
       const room = Math.max(0, 45 - site.open) / 5;
+      const disparity = !selected.length ? 0 : Math.max(0, reference - 1.4 * site.open, site.open - 1.4 * reference);
       const value = plan.asymmetric
         ? landExposure(map, graph, i) * (sheltered ? 1 : -1) + proximity * .14 + room - advantage * .65 - access * .55
-        : Math.abs(quality(i) - sharedQuality) * 1.55 + proximity * .34 + room - access;
+        : Math.abs(quality(i) - sharedQuality) + proximity * .34 + room + .26 * disparity - access;
       scores.set(i, value);
     }
     const best = [...scores.keys()].sort((a,b) => scores.get(a)! - scores.get(b)! || a-b)[0];

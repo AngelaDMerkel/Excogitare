@@ -101,9 +101,21 @@ export function expansionSites(map: Civ5Map, graph = adjacency(map), includeCont
 
 export function selectDestinations(map: Civ5Map, sites: Destination[], max: number) {
   const result: Destination[] = [];
+  // Diminishing returns for another marker in the same neighbourhood.
+  // Work in hexes, so long maps do not squeeze markers along one axis.
+  const spacing = Math.max(8, Math.sqrt(map.tiles.length / Math.max(1, max)) * .8);
+  const nearest = new Float32Array(map.tiles.length).fill(spacing);
   const choose = (select: (s: Destination) => boolean) => {
-    const best = sites.find(s => select(s) && result.every(t => distance(map,t.index,s.index) >= 5));
-    if (best && result.length < max) result.push(best);
+    if (result.length >= max) return;
+    let best: Destination | undefined, value = -Infinity;
+    for (const site of sites) {
+      if (nearest[site.index] < 5 || !select(site)) continue;
+      const score = site.value * (.55 + .45 * nearest[site.index] / spacing);
+      if (score > value) { best = site; value = score; }
+    }
+    if (!best) return;
+    result.push(best);
+    for (const { index } of sites) nearest[index] = Math.min(nearest[index], distance(map, index, best.index));
   };
   choose(s => s.contested);
   choose(s => s.unoccupied);
@@ -121,8 +133,10 @@ export function strategicAssessment(map: Civ5Map, graph = adjacency(map)) {
     const alternatives: Destination[] = [];
     for (const stage of [0,1,2]) {
       const limit = [9,15,26][stage];
+      // A navigable shortcut can open a district even when a long land
+      // detour technically exists. Count only routes using the new access.
       const choices = sites.filter(s => route[stage][s.index] >= 0 && route[stage][s.index] <= limit &&
-        (stage === 0 || route[stage-1][s.index] < 0));
+        (stage === 0 || route[stage-1][s.index] < 0 || route[stage-1][s.index] > limit));
       for (const site of choices) {
         if (alternatives.some(other => distance(map,other.index,site.index) < 4)) continue;
         alternatives.push({ ...site, access:accessNames[stage] });

@@ -13,10 +13,10 @@ export function mapResourceCategory(name: string): 'bonus' | 'luxury' | 'strateg
 }
 
 /** Same opening-terrain estimate used by V3 assessment; not city yields or game fairness. */
-export function openingTerrainValue(map: Civ5Map, area: number[]) {
+export function openingTerrainValue(map: Civ5Map, area: number[], includeDeposits = true) {
   return Math.round(area.reduce((sum, i) => {
     const tile = map.tiles[i], terrain = map.terrains[tile.terrain] ?? '';
-    return sum + (/GRASS|PLAINS/.test(terrain) ? 2 : /SNOW/.test(terrain) ? .25 : 1) + (tile.elevation === 1 ? .7 : 0) + (tile.resource !== 255 ? 1.5 : 0);
+    return sum + (/GRASS|PLAINS/.test(terrain) ? 2 : /SNOW/.test(terrain) ? .25 : 1) + (tile.elevation === 1 ? .7 : 0) + (includeDeposits && tile.resource !== 255 ? 1.5 : 0);
   }, 0) * 10) / 10;
 }
 

@@ -101,5 +101,8 @@ export function candidatePenalty(assessment: V3Assessment, plan: V3Plan) {
   const isolated = strategy.openings.filter(o => o.unreachable > 0).length;
   const contest = strategy.destinations.some(s => s.contested) ? 0 : plan.competition * 6;
   const terrain = plan.asymmetric ? Math.max(0,scoreSpread - 60) * .25 : scoreSpread;
-  return terrain + Number(mismatch) * 14 + oneWay * 8 + narrow * 3 + isolated * 8 + contest;
+  const room = assessment.starts.map(s => s.expansionLand);
+  const disparity = Math.max(...room) / Math.max(1, Math.min(...room));
+  const expansion = plan.asymmetric ? 0 : Math.min(30, Math.max(0, disparity - 1.6) * 40);
+  return terrain + expansion + Number(mismatch) * 14 + oneWay * 8 + narrow * 3 + isolated * 8 + contest;
 }
