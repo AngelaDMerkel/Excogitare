@@ -2,7 +2,9 @@ import type { Civ5Map } from '../civ5-map.ts';
 import { isWaterTerrain } from '../civ5-rules.ts';
 import { HEX_ROW_HEIGHT } from '../generation-space.ts';
 import { distanceField } from './environments.ts';
-import { clamp, noise } from './spatial.ts';
+import { terrainRoute } from '../terrain-route.ts';
+import { majorOrigins } from './openings.ts';
+import { adjacency, clamp, noise } from './spatial.ts';
 import type { Regime } from './insanity-plan.ts';
 
 export function faultFields(map: Civ5Map, seed: number) {
@@ -108,4 +110,28 @@ export function extremeClimate(map: Civ5Map, graph: number[][], regime: Regime, 
     temperature[i] = clamp(temperature[i] * (1 - strength) + (warmth + thermalShift * .75) * strength);
     moisture[i] = clamp(moisture[i] * (1 - strength) + wet * strength);
   }
+}
+
+// Sea ice may delay contact but must not seal an entire player away. Keep
+// existing routes free so we only melt ice when no ice-free route exists.
+export function openIcePassages(map: Civ5Map, temperature: number[]) {
+  const ice = map.features.indexOf('FEATURE_ICE');
+  if (ice < 0 || !map.tiles.some(t => t.feature === ice)) return 0;
+  const graph = adjacency(map), blocked = new Set<number>();
+  const cost = Float64Array.from(map.tiles, (tile, i) => {
+    if (tile.elevation === 2) blocked.add(i);
+    if (tile.feature !== ice) return 1 / graph.length;
+    return 1 + Math.max(0, .13 - temperature[i]) * 5;
+  });
+  const [origin, ...others] = majorOrigins(map);
+  let opened = 0;
+  for (const other of others) {
+    const route = terrainRoute(graph, cost, origin, other, blocked);
+    for (const i of route) if (map.tiles[i].feature === ice) {
+      map.tiles[i].feature = 255;
+      cost[i] = 1 / graph.length;
+      opened++;
+    }
+  }
+  return opened;
 }

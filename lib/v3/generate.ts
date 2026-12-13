@@ -1,3 +1,4 @@
+import { openIcePassages } from './insanity.ts';
 import { V3_DIMENSION_WARNING } from './dimensions.ts';
 import type { Civ5Map } from '../civ5-map.ts';
 import type { EngineNarrativeStageSnapshot } from '../engine-narrative-diagnostics.ts';
@@ -50,6 +51,10 @@ export function generateV3(input: unknown, seed?: string, control: V3Control = {
       const surfaced = developV3Surface(foundation, request, plan, native);
       notify('STARTS', 'Finding starting regions', candidate);
       const started = placeV3Starts(surfaced.map, request, plan);
+      if (plan.regime && request.mode === 'STANDARD') {
+        const opened = openIcePassages(started, surfaced.climate.temperature);
+        if (opened) surfaced.climate.openedIceTiles = opened;
+      }
       notify('BALANCE', 'Balancing opening resources', candidate);
       const balanced = balanceV3Content(started, request, plan);
       notify('ASSESS', 'Checking the finished map', candidate);
@@ -71,7 +76,7 @@ export function generateV3(input: unknown, seed?: string, control: V3Control = {
       if (plan.regime) stages.push('insanity:regime', 'insanity:faults', 'insanity:drainage');
       const passSeeds = Object.fromEntries(stages.map(pass => [pass, deterministicPassSeed(request.seed, `V3:${pass}`, 1)]));
       const result: V3Result = { map, provenance: { version: GENERATOR_VERSIONS[request.generationStyle], state: 'CURRENT', request, inputHash: generationInputHash(request), plan, climate: surfaced.climate, balance: balanced.changes, assessment, candidate, passSeeds } };
-      // Both styles expose the same read-only map analysis. Classic retains
+      // All styles expose the same read-only map analysis. Classic retains
       // its own acceptance and fallback rules, independent of route scores.
       if (classic) {
         if (!best || assessment.scoreSpread < best.provenance.assessment.scoreSpread) best = result;

@@ -12,7 +12,7 @@ import { attachRiverSystems, markGenerationStructureStale } from '../generation-
 import { adjacency, clamp, noise } from './spatial.ts';
 import { randomStream, type V3Request } from './request.ts';
 import type { V3Plan } from './plan.ts';
-export type ClimateEvidence = { reshapedTiles?: number; source: 'NATIVE' | 'INFERRED'; temperature: number[]; moisture: number[]; changedTiles: number; provinces?: Province[] };
+export type ClimateEvidence = { openedIceTiles?: number; reshapedTiles?: number; source: 'NATIVE' | 'INFERRED'; temperature: number[]; moisture: number[]; changedTiles: number; provinces?: Province[] };
 export function developV3Surface(source: Civ5Map, request: V3Request, plan: V3Plan, native?: EngineNarrativeStageSnapshot): { map: Civ5Map; climate: ClimateEvidence } {
   let map = { ...source, tiles: source.tiles.map(tile => ({ ...tile })) };
   const seed = deterministicPassSeed(request.seed, 'V3:climate', 1);

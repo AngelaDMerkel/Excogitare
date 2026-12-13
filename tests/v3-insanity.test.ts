@@ -5,7 +5,7 @@ import { generateV3 } from '../lib/v3/generate.ts';
 import { normalizeV3Request } from '../lib/v3/request.ts';
 import { reconstructCiv5RiverEdgeSystems } from '../lib/rivers.ts';
 import { adjacency } from '../lib/v3/spatial.ts';
-import { extremeClimate, faultFields, reshapeCoasts } from '../lib/v3/insanity.ts';
+import { extremeClimate, faultFields, openIcePassages, reshapeCoasts } from '../lib/v3/insanity.ts';
 import { insanityLandscape } from '../lib/v3/insanity-plan.ts';
 
 function fixture(width = 60, height = 40, wraps = false) {
@@ -102,4 +102,21 @@ test('Advanced Insanity preserves its explicit native controls and has an indepe
   assert.ok(provenance.climate.changedTiles > 0);
   assert.deepEqual(generateV3(provenance.request).map.tiles, map.tiles);
   assert.notDeepEqual(generateV3({ ...input, generationStyle:'STRATEGIC' }).map.tiles, map.tiles);
+});
+
+test('Insanity keeps existing routes and opens a warm crossing only through otherwise impassable ice', () => {
+  const map = fixture(18, 10);
+  map.features = ['FEATURE_ICE'];
+  map.startLocations = [3,14].map((x,player) => ({ x, y:4, player, team:player, playable:true, cityState:false, civilization:'', leader:'' }));
+  const temperatures = map.tiles.map((tile, i) => {
+    tile.terrain = i % 18 === 8 ? 1 : 2;
+    if (tile.terrain === 1) tile.feature = 0;
+    return i === 8 + 18 * 7 ? .12 : 0;
+  });
+  assert.equal(openIcePassages(map, temperatures), 1);
+  assert.equal(map.tiles[8 + 18 * 7].feature, 255);
+  assert.equal(openIcePassages(map, temperatures), 0);
+  const { provenance } = generateV3({ mode:'STANDARD', generationStyle:'INSANITY' }, 'insanity-14');
+  assert.ok(provenance.climate.openedIceTiles);
+  assert.ok(provenance.assessment.strategy.openings.every(o => o.unreachable === 0));
 });
