@@ -17,6 +17,61 @@ const choose = async value => {
   assert.equal(await preference(), value);
 };
 const frame = () => page.locator('.panel').boundingBox();
+// The gap between the caption and the value must be part of the hit area too.
+async function openRow(selector) {
+  const trigger = page.locator(selector);
+  const caption = page.locator('.generation-field').filter({ has: trigger }).locator('label');
+  const label = await caption.boundingBox();
+  const field = await trigger.boundingBox();
+  await page.mouse.click((label.x + label.width + field.x) / 2, field.y + field.height / 2);
+  assert.equal(await trigger.getAttribute('aria-expanded'), 'true', selector + ' row click');
+  const offsets = await trigger.evaluate(button => {
+    const menu = document.getElementById('setting-options');
+    const selected = menu.querySelector('[aria-selected=true]');
+    const textRight = element => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return range.getBoundingClientRect().right;
+    };
+    const right = element => element.getBoundingClientRect().right;
+    const value = textRight(button.querySelector('.select-value'));
+    return {
+      popup: right(button) - right(menu),
+      check: right(button.querySelector('.select-arrow svg')) - right(selected.querySelector('.select-check svg')),
+      choices: Math.max(...Array.from(menu.querySelectorAll('.select-option-name'), name => Math.abs(textRight(name) - value))),
+    };
+  });
+  for (const [part, delta] of Object.entries(offsets)) assert.ok(Math.abs(delta) < 1, selector + ' ' + part + ' shifted by ' + delta);
+}
+async function checkQuietControls() {
+  const initial = await frame();
+  await openRow('#menu-standard-players');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.locator('#standard-players').inputValue(), '6');
+  await click('#advanced-options > summary');
+  await settle();
+  await openRow('#menu-advanced-preset');
+  await click('#setting-options [data-value=DYNAMIC_EARTH]');
+  await click('#reset-advanced');
+  await click('#advanced-options > summary');
+  await settle();
+  assert.equal(await page.locator('#standard-players').inputValue(), '6');
+  await click('#menu-standard-players');
+  await click('#setting-options [data-value="4"]');
+  await click('#refine-tab');
+  await settle();
+  await openRow('.select-trigger[aria-label^="Select by:"]');
+  await page.keyboard.press('Escape');
+  await click('#layers-button');
+  await settle();
+  await openRow('#menu-layer-map-view');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  assert.deepEqual(await frame(), initial);
+  await click('#generate-tab');
+  await settle();
+}
 async function roll(seed, action, expected) {
   const before = await active();
   // Keep the actual client and worker. Replace just the next seed draw.
@@ -53,7 +108,7 @@ try {
     assert.ok(await page.locator('.panel-scroll').evaluate(p => p.scrollHeight <= p.clientHeight + 1));
     await click('#menu-generation-style');
     const menu = await page.locator('#setting-options').boundingBox();
-    assert.ok(Math.abs(menu.x - trigger.x) < 1 && Math.abs(menu.y - trigger.y - trigger.height - 6) < 1);
+    assert.ok(Math.abs(menu.x + menu.width - trigger.x - trigger.width) < 1 && Math.abs(menu.y - trigger.y - trigger.height - 6) < 1);
     assert.deepEqual(await page.locator('#setting-options [role=option]').allTextContents(), ['Classic','Strategic','Random']);
     await page.keyboard.press('Escape');
     await click('#advanced-options > summary');
@@ -74,6 +129,7 @@ try {
   }
   await page.setViewportSize({ width:1440, height:900 });
   await settle();
+  await checkQuietControls();
   const initial = await frame();
   await roll('comparison-11', 'g', 'CLASSIC');
   const first = await active();
@@ -128,5 +184,5 @@ try {
   await click('#mobile-save');
   assert.match((await download).suggestedFilename(), /[.]Civ5Map$/);
   assert.deepEqual(errors, []);
-  console.log('Style menu, layout, shortcuts, persistence, Random, history, Advanced, cancellation and mobile passed.');
+  console.log('Quiet controls, style menu, layout, shortcuts, persistence, Random, history, Advanced, cancellation and mobile passed.');
 } finally { await browser.close(); }

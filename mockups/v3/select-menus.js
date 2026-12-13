@@ -25,6 +25,7 @@
       if(field.warning.hidden===warning)field.warning.hidden=!warning;
       if(field.button.disabled!==field.input.disabled)field.button.disabled=field.input.disabled;
       field.button.classList.toggle('is-experimental',warning);
+      field.button.classList.toggle('is-automatic',field.input.value==='__AUTO__');
       field.button.setAttribute('aria-label',`${field.label}: ${label}${warning?', experimental':''}`);
       if(warning)field.button.setAttribute('aria-description',risk(field.kind));else field.button.removeAttribute('aria-description');
     }
@@ -35,19 +36,17 @@
     if(!visible(active)){close();return;}
     const anchor=active.button.getBoundingClientRect(),scroller=active.button.closest('.panel-scroll,.layer-popover')?.getBoundingClientRect();
     if(scroller&&(anchor.bottom<scroller.top||anchor.top>scroller.bottom)){close();return;}
-    const longest=Math.max(0,...options(active).map(option=>option.label.length));
-    // Keep the drawer list inside its field edges. Very short windows need a
-    // minimum readable width, so let it grow towards the canvas in that case.
-    const inDrawer=!!active.button.closest('.layer-drawer');
-    const minWidth=inDrawer?146:Math.max(128,longest*6+42);
-    const width=Math.min(innerWidth-24,Math.max(anchor.width,minWidth));
-    menu.style.width=`${width}px`;menu.style.maxHeight='';
-    const height=menu.scrollHeight,below=innerHeight-anchor.bottom-18,above=anchor.top-18;
+    // Grow towards the label for long choices. The field's right edge stays
+    // fixed even when the sidebar is scaled or the menu opens upwards.
+    const right=Math.min(anchor.right,innerWidth-12);
+    menu.style.right=`${innerWidth-right}px`;
+    menu.style.minWidth=`${Math.min(anchor.width,right-12)}px`;
+    menu.style.maxWidth=`${right-12}px`;
+    menu.style.maxHeight='';
+    const height=menu.offsetHeight,below=innerHeight-anchor.bottom-18,above=anchor.top-18;
     const up=height>below&&above>below,room=Math.max(0,up?above:below);
     if(room<40){close(true);return;}
     menu.style.maxHeight=`${room}px`;
-    const left=inDrawer?anchor.right-width:anchor.left;
-    menu.style.left=`${Math.max(12,Math.min(left,innerWidth-width-12))}px`;
     menu.style.top=`${up?anchor.top-Math.min(height,room)-6:anchor.bottom+6}px`;
   }
   function choose(value){
@@ -110,14 +109,18 @@
       input.dataset.menuSource='';input.tabIndex=-1;input.setAttribute('aria-hidden','true');
       const fieldRow=document.createElement('div');fieldRow.className=[original.className,'generation-field'].filter(Boolean).join(' ');fieldRow.hidden=original.hidden;const label=input.getAttribute('aria-label');const caption=document.createElement('label');caption.textContent=original.querySelector('span')?.textContent||label;
       const control=document.createElement('span');control.className='select-control';const button=document.createElement('button');button.type='button';button.id=`menu-${input.id}`;button.className='select-trigger';button.setAttribute('aria-haspopup','dialog');button.setAttribute('aria-controls',menu.id);button.setAttribute('aria-expanded','false');caption.htmlFor=button.id;if(input.hasAttribute('aria-describedby'))button.setAttribute('aria-describedby',input.getAttribute('aria-describedby'));
-      const value=document.createElement('span');value.className='select-value';const warning=document.createElement('span');warning.className='select-warning';warning.innerHTML=caution;warning.setAttribute('aria-hidden','true');const arrow=document.createElement('span');arrow.className='select-arrow';arrow.innerHTML=chevron;button.append(value,warning,arrow);
+      const value=document.createElement('span');value.className='select-value';const warning=document.createElement('span');warning.className='select-warning';warning.innerHTML=caution;warning.setAttribute('aria-hidden','true');const arrow=document.createElement('span');arrow.className='select-arrow';arrow.innerHTML=chevron;button.append(warning,value,arrow);
       original.replaceWith(fieldRow);control.append(input,button);fieldRow.append(caption,control);
-      const field={input,button,value,warning,label,kind:input.dataset.setting};fields.push(field);button.onclick=()=>{if(active===field)close();else open(field);};button.onkeydown=event=>keys(event,field);input.addEventListener('change',sync);
+      const field={input,button,value,warning,label,row:fieldRow,kind:input.dataset.setting};
+      fields.push(field);
+      button.onclick=()=>{if(active===field)close();else open(field);};
+      button.onkeydown=event=>keys(event,field);
+      input.addEventListener('change',sync);
     }
     sync();
   }
   menu.addEventListener('keydown',event=>keys(event));
-  document.addEventListener('pointerdown',event=>{if(active&&!menu.contains(event.target)&&!active.button.contains(event.target))close();});
+  document.addEventListener('pointerdown',event=>{if(active&&!menu.contains(event.target)&&!active.row.contains(event.target))close();});
   document.addEventListener('v3:controls-change',()=>{sync();close();});document.addEventListener('v3-workspace-change',()=>close());document.addEventListener('toggle',position,true);
   document.querySelector('.panel-scroll').addEventListener('scroll',position);window.addEventListener('resize',()=>requestAnimationFrame(position));window.addEventListener('v3:sidebar-fit',()=>requestAnimationFrame(position));
   const observer=new MutationObserver(install),observeOptions={childList:true,subtree:true,attributes:true,attributeFilter:['disabled','hidden','inert']};observer.observe(root,observeOptions);

@@ -1,10 +1,86 @@
-/* Approved 02: aligned menus, with experimental choices in gold. */
-.select-control{position:relative;display:block;min-width:0;width:100%}
-.select-control>select{opacity:0!important;pointer-events:none!important}
-.select-control>.select-trigger{position:absolute;inset:0;display:flex;width:100%;height:100%;min-height:0;padding:2px 6px;gap:5px;border:1px solid var(--line);border-radius:6px;background:var(--paper);font:inherit;font-weight:400;line-height:normal;text-align:left}
-.select-value{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.select-arrow svg{width:12px;height:12px}.select-warning svg{width:14px;height:14px;color:#926018}.select-trigger.is-experimental{border-color:#c8b183;background:#fdf9f1}.select-trigger[aria-expanded=true]{border-color:var(--brand-night);box-shadow:0 0 0 1px var(--brand-night)}.select-trigger[aria-expanded=true] .select-arrow{transform:rotate(180deg)}
-.select-menu{position:fixed;z-index:60;padding:3px;border:1px solid var(--line);border-radius:8px;background:var(--paper);box-shadow:0 7px 24px #252c4020;color:var(--ink);font:11px/1.35 Inter,-apple-system,BlinkMacSystemFont,sans-serif;overflow:auto;scrollbar-width:thin}
-.select-option{display:flex;align-items:center;justify-content:flex-start;gap:7px;width:100%;min-height:28px;padding:6px 3px;border-radius:4px;font-size:11px;font-weight:400;line-height:1.35;text-align:left}.select-option-name{min-width:0;flex:1}.select-check{width:12px;flex:none;visibility:hidden}.select-check svg{width:12px;height:12px}
-.select-option:hover,.select-option:focus{background:var(--soft);outline:none}.select-option[aria-selected=true]{background:#e6e6e0;color:var(--brand-night)}.select-option[aria-selected=true] .select-check{visibility:visible}.select-option:focus-visible{outline:1px solid var(--brand-night);outline-offset:-1px}.select-option.is-experimental .select-option-name{color:#946f15}
-.select-group-title{padding:7px 3px 4px;color:var(--muted);font-size:10px;border-top:1px solid var(--line);margin-top:3px}
-body.mobile-simple .select-menu{display:none}
+/* Keep the native select for layout and state. Its caption also covers the
+   gap between the label and the button, without adding another tab stop. */
+.generation-field { position:relative; }
+.generation-field>label::before { content:""; position:absolute; inset:0; }
+.generation-field:has(.select-trigger:enabled)>label { cursor:pointer; }
+.generation-field:has(.select-trigger:enabled):is(:hover,:focus-within,:has([aria-expanded=true])) {
+  background:#f5f1e8;
+}
+.generation-field:not(.layer-view-picker) { border-radius:6px; }
+.generation-field:not(.layer-view-picker):has(.select-trigger:enabled):is(:hover,:focus-within,:has([aria-expanded=true])) {
+  box-shadow:-6px 0 #f5f1e8;
+}
+.select-control { position:relative; display:block; min-width:0; width:100%; }
+.select-control>select { opacity:0; pointer-events:none; }
+.select-control>.select-trigger {
+  position:absolute;
+  inset:0;
+  display:flex;
+  justify-content:flex-end;
+  width:100%;
+  height:100%;
+  min-height:0;
+  padding:0 8px 0 0;
+  gap:7px;
+  background:transparent;
+  color:var(--brand-night);
+  font:inherit;
+  font-weight:500;
+  text-align:right;
+}
+.select-trigger.is-automatic { color:var(--muted); font-weight:400; }
+.select-trigger.is-experimental { color:#926018; }
+.select-trigger[aria-expanded=true] .select-arrow { transform:rotate(180deg); }
+.select-trigger .select-value { min-width:0; line-height:1.15; overflow-wrap:anywhere; }
+.select-arrow svg { width:12px; height:12px; }
+.select-warning svg { width:14px; height:14px; }
+
+/* The popup stays at readable text size. Only its right inset, icon and gap
+   follow the transformed field so the text and check line up with the value. */
+.select-menu {
+  --field-scale:var(--sidebar-scale,1);
+  --check-size:calc(12px * var(--field-scale));
+  --choice-gap:calc(7px * var(--field-scale));
+  --choice-inset:max(0px,calc(8px * var(--field-scale) - 4px));
+  position:fixed;
+  z-index:60;
+  width:max-content;
+  padding:3px;
+  border:1px solid var(--line);
+  border-radius:8px;
+  background:var(--paper);
+  box-shadow:0 7px 24px #252c4020;
+  color:var(--ink);
+  font:11px/1.35 Inter,-apple-system,BlinkMacSystemFont,sans-serif;
+  overflow:auto;
+  scrollbar-width:none;
+}
+.select-option {
+  display:flex;
+  width:100%;
+  gap:var(--choice-gap);
+  min-height:28px;
+  padding:6px var(--choice-inset) 6px 7px;
+  border-radius:4px;
+  font-size:11px;
+  font-weight:400;
+  line-height:1.35;
+  text-align:right;
+}
+.select-option-name { min-width:0; flex:1; overflow-wrap:anywhere; }
+.select-check { flex:none; visibility:hidden; }
+.select-check svg { width:var(--check-size); height:var(--check-size); }
+.select-option:hover,.select-option:focus { background:#f5f1e8; }
+.select-option[aria-selected=true] { background:var(--soft); color:var(--brand-night); font-weight:500; }
+.select-option[aria-selected=true] .select-check { visibility:visible; }
+.select-option:focus-visible { outline:1px solid var(--brand-night); outline-offset:-1px; }
+.select-option.is-experimental .select-option-name { color:#946f15; }
+.select-group-title {
+  padding:7px calc(var(--choice-inset) + var(--choice-gap) + var(--check-size)) 4px 3px;
+  color:var(--muted);
+  font-size:10px;
+  text-align:right;
+  border-top:1px solid var(--line);
+  margin-top:3px;
+}
+body.mobile-simple .select-menu { display:none; }
