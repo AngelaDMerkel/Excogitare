@@ -57,7 +57,7 @@ test('Starts follow a viable grouping while protecting the same coastline and op
   const { compileV3Plan } = await import('../lib/v3/plan.ts');
   const map = fixture(56,36);
   map.tiles.forEach((t,i) => { if ([26,27,28].includes(i % 56)) t.terrain = 0; });
-  const request = normalizeV3Request({mode:'STANDARD', parameters:{size:'TINY'}},'contact-patterns');
+  const request = normalizeV3Request({mode:'STANDARD', generationStyle:'STRATEGIC', parameters:{size:'TINY'}},'contact-patterns');
   const plan = compileV3Plan(request);
   for (const [contact, target] of [['BLOCS',[2,2]], ['FRONTIER',[3,1]], ['SHARED',[4]]] as const) {
     const result = placeV3Starts(map,request,{...plan,contact});
@@ -111,7 +111,7 @@ test('District placement conserves the inventory, keeps offshore deposits at sea
     else if (x > 13 && x < 24) t.elevation = 1;
     if (i % 19 === 0) { t.resource = t.terrain < 2 ? 4 + i % 2 : 1 + i % 3; t.resourceAmount = 1 + i % 4; }
   });
-  const request = normalizeV3Request({mode:'STANDARD'},'habitat');
+  const request = normalizeV3Request({mode:'STANDARD', generationStyle:'STRATEGIC'},'habitat');
   assert.ok(request.mode === 'STANDARD');
   const before = structuredClone(map);
   const inventory = (m:Civ5Map) => m.tiles.filter(t=>t.resource!==255).map(t=>[t.resource,t.resourceAmount,t.terrain<2]).sort();
@@ -137,7 +137,7 @@ test('Nearby sites give way to comparable districts across the map, including at
 test('Balanced ranking accounts for wide differences in room to expand', async () => {
   const { candidatePenalty } = await import('../lib/v3/assessment.ts');
   const { generateV3 } = await import('../lib/v3/generate.ts');
-  const { provenance: { assessment, plan } } = generateV3({ mode: 'STANDARD', parameters: { size: 'TINY' } }, 'room');
+  const { provenance: { assessment, plan } } = generateV3({ mode: 'STANDARD', generationStyle: 'STRATEGIC', parameters: { size: 'TINY' } }, 'room');
   const equal = { ...assessment, starts: assessment.starts.map(s => ({ ...s, expansionLand: 60 })) };
   const blocked = structuredClone(equal);
   blocked.starts[0].expansionLand = 28;
@@ -149,7 +149,7 @@ test('Balanced ranking accounts for wide differences in room to expand', async (
 test('A contact preference can yield to a better shore on a crowded archipelago', async () => {
   const { generateV3 } = await import('../lib/v3/generate.ts');
   for (const seed of ['comparison-2', 'comparison-4']) {
-    const { provenance: { assessment, plan } } = generateV3({ mode: 'STANDARD', parameters: {
+    const { provenance: { assessment, plan } } = generateV3({ mode: 'STANDARD', generationStyle: 'STRATEGIC', parameters: {
       size: 'TINY', water: 'HIGH', isolation: 'HIGH', regionalVariety: 'DRAMATIC',
     } }, seed);
     assert.equal(plan.contact, 'BLOCS');
@@ -178,7 +178,7 @@ test('An empty island can attract a late resource beyond a shared overland front
       t.resourceAmount = 4;
     }
   });
-  const request = normalizeV3Request({ mode: 'STANDARD', parameters: { competition: 'INTENSE' } }, 'overseas');
+  const request = normalizeV3Request({ mode: 'STANDARD', generationStyle: 'STRATEGIC', parameters: { competition: 'INTENSE' } }, 'overseas');
   assert.ok(request.mode === 'STANDARD');
   distributeResources(map, compileV3Plan(request), request.parameters);
   const coal = map.tiles.filter(t => t.resource === 0);
@@ -192,7 +192,7 @@ test('Standard can change the foundation to realise a split while preserving the
   const { generateV3 } = await import('../lib/v3/generate.ts');
   const { normalizeV3Request } = await import('../lib/v3/request.ts');
   const { compileV3Plan } = await import('../lib/v3/plan.ts');
-  const request = normalizeV3Request({ mode: 'STANDARD' }, 'field-check-2');
+  const request = normalizeV3Request({ mode: 'STANDARD', generationStyle: 'STRATEGIC' }, 'field-check-2');
   const initial = compileV3Plan(request);
   const { provenance, map } = generateV3(request);
   assert.equal(initial.contact, 'FRONTIER');

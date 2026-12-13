@@ -11,7 +11,9 @@ import { analyseMapLayers, openingTerrainValue } from './map-layers.ts';
 import { adjacency, distance, reachable } from './spatial.ts';
 import { randomStream, type V3Request } from './request.ts';
 import type { V3Plan } from './plan.ts';
-export const resourceGroup = (name: string) => /WHEAT|CATTLE|SHEEP|DEER|FISH/.test(name) ? 'bonus' : /IRON|HORSE/.test(name) ? 'earlyStrategic' : /COAL|OIL|ALUMINUM|URANIUM/.test(name) ? 'lateStrategic' : name ? 'luxury' : 'none';
+import { resourceGroup } from './resources.ts';
+import { classicFrontiers, classicDeposit } from './classic.ts';
+export { resourceGroup } from './resources.ts';
 const startAt = (map: Civ5Map, index: number, player: number, cityState = false, team = player): Civ5StartLocation => ({ x: index % map.width, y: Math.floor(index / map.width), player, team, cityState, playable: !cityState, civilization: '', leader: '' });
 export function placeV3Starts(source: Civ5Map, request: V3Request, plan: V3Plan): Civ5Map {
   if (request.mode === 'ADVANCED') return { ...source, startLocations: source.startLocations.map(start => ({ ...start })) };
@@ -19,6 +21,7 @@ export function placeV3Starts(source: Civ5Map, request: V3Request, plan: V3Plan)
   const random = randomStream(request.seed, 'starts'), selected: number[] = [];
   const canalSites = new Set(map.structure?.objects.filter(o => o.attributes?.role === 'CANAL_ISTHMUS').flatMap(o => o.tileIndices));
   const passable = map.tiles.flatMap((tile, i) => !canalSites.has(i) && isPassableLand(map, tile) && tile.wonder === 255 && map.features[tile.feature] !== 'FEATURE_OASIS' ? [i] : []);
+  const classic = request.generationStyle === 'CLASSIC';
   const { freshwater, lakes } = analyseMapLayers(source);
   const { region, groups } = landRegions(map, graph);
   const members = groups.map(() => [] as number[]);
@@ -33,7 +36,10 @@ export function placeV3Starts(source: Civ5Map, request: V3Request, plan: V3Plan)
   const quality = (i: number) => {
     if (!openingCache.has(i)) {
       const area = reachable(map, graph, i, 3);
-      openingCache.set(i, openingTerrainValue(map, area, false));
+      const value = classic
+        ? area.reduce((score, j) => score + (/GRASS|PLAINS/.test(map.terrains[map.tiles[j].terrain]) ? 1.4 : .7), 0)
+        : openingTerrainValue(map, area, false);
+      openingCache.set(i, value);
     }
     return openingCache.get(i)!;
   };
@@ -44,7 +50,7 @@ export function placeV3Starts(source: Civ5Map, request: V3Request, plan: V3Plan)
     ? originalMajors : plan.homelands.length ? plan.homelands : Array.from({ length: options.players }, (_, i) => originalMajors[i] ?? { x: Math.floor(random() * map.width), y: Math.floor(random() * map.height) });
   const shortlistLength = Math.max(30, Math.round(map.tiles.length / 45));
   const bestInRegions = targets.map(point => { const anchor = point.y * map.width + point.x; const nearby = [...passable].sort((a, b) => distance(map, a, anchor) - distance(map, b, anchor) || a - b).slice(0, shortlistLength); return Math.max(0, ...nearby.map(quality)); });
-  const sharedQuality = Math.max(plan.minimumOpeningLand, Math.min(...bestInRegions));
+  const sharedQuality = classic ? Math.min(...bestInRegions) : Math.max(plan.minimumOpeningLand, Math.min(...bestInRegions));
   const local = new Map<number, { area: number; fresh: boolean; port: boolean; open: number; hills: number; food: number }>();
   const profile = (i: number) => {
     if (!local.has(i)) {
@@ -123,6 +129,13 @@ export function placeV3Starts(source: Civ5Map, request: V3Request, plan: V3Plan)
       const site = profile(i);
       if (site.area < plan.minimumOpeningLand) continue;
       const proximity = distance(map, i, anchor);
+      if (classic) {
+        const cost = plan.asymmetric
+          ? landExposure(map, graph, i) * (sheltered ? 1 : -1) + proximity * .13
+          : Math.abs(quality(i) - sharedQuality) * 2 + proximity * .35;
+        scores.set(i, cost);
+        continue;
+      }
       const access = (site.fresh ? 3 : 0) + (site.port ? (seekWater ? 4 : 1) : 0);
       // Vary economic opportunities independently of sheltered vs exposed
       // approaches. Value each advantage at a diminishing return.
@@ -143,7 +156,9 @@ export function placeV3Starts(source: Civ5Map, request: V3Request, plan: V3Plan)
     selected.push(best); map.startLocations.push(startAt(map, best, player, false, options.balance === 'TEAMS' ? Math.floor(player / options.teamSize) : player));
   }
   map.players = options.players;
-  const shuffled = minorCandidates(map,graph,passable,plan,random);
+  const shuffled = classic
+    ? passable.map(i => ({ i, order: random() })).sort((a, b) => a.order - b.order)
+    : minorCandidates(map, graph, passable, plan, random);
   if (options.cityStateCoastalPreference === 'PREFER') shuffled.sort((a, b) => Number(graph[b.i].some(i => isWaterTerrain(map, map.tiles[i]))) - Number(graph[a.i].some(i => isWaterTerrain(map, map.tiles[i]))));
   for (const { i } of shuffled) {
     if (map.startLocations.length >= options.players + options.cityStates) break;
@@ -164,7 +179,8 @@ export function balanceV3Content(source: Civ5Map, request: V3Request, plan: V3Pl
     const changedTiles = map.tiles.filter((t, i) => t.resource !== source.tiles[i].resource || t.wonder !== source.tiles[i].wonder).length;
     return { map, changes: { changedTiles, normalizedTiles: 0, frontierPlacements: 0, normalized: false, targets: {} } };
   }
-  const options = generationOptionsFromRecipe(plan.recipe), map = regenerateMapContent(source, options, 1, true);
+  const classic = request.generationStyle === 'CLASSIC';
+  const options = generationOptionsFromRecipe(plan.recipe), map = regenerateMapContent(source, options, 1, !classic);
   for (const object of source.structure?.objects ?? []) if (object.attributes?.role === 'CANAL_ISTHMUS') {
     for (const i of object.tileIndices) { map.tiles[i].wonder = 255; map.tiles[i].improvement = undefined; }
   }
@@ -175,7 +191,9 @@ export function balanceV3Content(source: Civ5Map, request: V3Request, plan: V3Pl
   const available = (i: number) => !map.tiles[i].improvement && map.features[map.tiles[i].feature] !== 'FEATURE_OASIS';
   const graph = adjacency(map);
   const areas = openingAreas(map, graph), origins = new Set(map.startLocations.map(s => s.y * map.width + s.x));
-  const frontierPlacements = distributeResources(map,plan,request.parameters,graph);
+  const frontierPlacements = classic
+    ? classicFrontiers(map, graph, areas, origins, request, plan)
+    : distributeResources(map, plan, request.parameters, graph);
   const { freshwater } = analyseMapLayers(map);
   const beforeNormalization = map.tiles.map(tile => [tile.resource, tile.resourceAmount]);
   const targets: Record<string, number> = { bonus: plan.resourceFloor, luxury: 1, earlyStrategic: 2 };
@@ -193,6 +211,23 @@ export function balanceV3Content(source: Civ5Map, request: V3Request, plan: V3Pl
     }
   }
   const random = randomStream(request.seed, 'balance');
+  function strategicDeposit(area: number[], choices: number[], early: boolean, count: number) {
+    const resources = early
+      ? [map.resources.indexOf(count % 2 ? 'RESOURCE_HORSE' : 'RESOURCE_IRON')] : choices;
+    let best: { i:number; resource:number; score:number } | undefined;
+    for (const i of area) {
+      const t = map.tiles[i];
+      if (origins.has(i) || !available(i) || t.wonder !== 255 || t.resource !== 255) continue;
+      for (const resource of resources) {
+        if (!resourcePlacementVerdict(map,{...t,resource}).valid) continue;
+        const duplicate = area.some(j => map.tiles[j].resource === resource);
+        const score = habitat(map,i,resource,freshwater) + random() * .55 - Number(duplicate) * .65 -
+          graph[i].filter(j => map.tiles[j].resource !== 255).length * .15;
+        if (!best || score > best.score) best = {i,resource,score};
+      }
+    }
+    return best;
+  }
   const groups = ['bonus', 'luxury', 'earlyStrategic'];
   for (const [player, area] of areas.entries()) {
     const budget = perStart?.[player] ?? targets;
@@ -203,20 +238,10 @@ export function balanceV3Content(source: Civ5Map, request: V3Request, plan: V3Pl
     for (const group of groups) {
       const choices = map.resources.flatMap((name,i) => resourceGroup(name) === group && !/FISH|PEARL|WHALE|CRAB/.test(name) ? [i] : []);
       for (let count = 0; count < budget[group]; count++) {
-        const resources = group === 'earlyStrategic'
-          ? [map.resources.indexOf(count % 2 ? 'RESOURCE_HORSE' : 'RESOURCE_IRON')] : choices;
-        let best: { i:number; resource:number; score:number } | undefined;
-        for (const i of area) {
-          const t = map.tiles[i];
-          if (origins.has(i) || !available(i) || t.wonder !== 255 || t.resource !== 255) continue;
-          for (const resource of resources) {
-            if (!resourcePlacementVerdict(map,{...t,resource}).valid) continue;
-            const duplicate = area.some(j => map.tiles[j].resource === resource);
-            const score = habitat(map,i,resource,freshwater) + random() * .55 - Number(duplicate) * .65 -
-              graph[i].filter(j => map.tiles[j].resource !== 255).length * .15;
-            if (!best || score > best.score) best = {i,resource,score};
-          }
-        }
+        const early = group === 'earlyStrategic';
+        const best = classic
+          ? classicDeposit(map, area, origins, choices, early, count, random)
+          : strategicDeposit(area, choices, early, count);
         if (!best) throw new Error('A starting region cannot support its resource budget. Try more open land.');
         const tile = map.tiles[best.i];
         tile.resource = best.resource;

@@ -3745,6 +3745,7 @@ function generateMapInternal(options: MapGenerationOptions, onProgress?: (stage:
   const size = MAP_SIZES.find((item) => item.id === resolved.size) ?? MAP_SIZES[3];
   const { width, height } = resolveMapDimensions(size.id, resolved.geometry);
   const space = control?.coordinateSpace === "HEX" ? generationSpace(width, height) : undefined;
+  const stablePlacement = control?.placementOrder ? control.placementOrder === "STABLE" : Boolean(space);
   const geometrySeed = resolved.geometry === "STANDARD" ? "" : `:${resolved.geometry}`;
   const projectionSeed = resolved.projectionType === "NORTH_SOUTH" ? "" : `:${resolved.projectionType}`;
   const scaleProfile = worldScaleProfile(scale);
@@ -4074,8 +4075,8 @@ function generateMapInternal(options: MapGenerationOptions, onProgress?: (stage:
     const safeTiles = geography.structure.objects
       .filter((object) => object.kind === "STRATEGIC_REGION" && object.attributes?.role === "SAFE")
       .flatMap((object) => object.tileIndices);
-    applyResourceRules(tiles, startLocations, width, height, wraps, resolved, random, contestedTiles, safeTiles, Boolean(space));
-    placeWondersAndSites(tiles, startLocations, width, height, wraps, resolved, random, reservedContentSites, Boolean(space));
+    applyResourceRules(tiles, startLocations, width, height, wraps, resolved, random, contestedTiles, safeTiles, stablePlacement);
+    placeWondersAndSites(tiles, startLocations, width, height, wraps, resolved, random, reservedContentSites, stablePlacement);
     applyNarrativeContent(tiles, [...RESOURCES], narrativeSkeleton, width, height, wraps, effectiveNarrativeContract, geography.structure);
     if (resolved.engine === "PHYSICAL" && resolved.preset === "ICEHOUSE_EARTH") {
       const reservations = reserveIcehouseCriticalValue(tiles, startLocations, geography.structure, width, height, wraps);
@@ -4086,7 +4087,7 @@ function generateMapInternal(options: MapGenerationOptions, onProgress?: (stage:
     }
     balanceEquivalentPolisStarts(tiles, startLocations, width, height, wraps, resolved);
     if (narrativeProgram.generative?.content.pattern === "CONTESTED_CENTRE") enforceContestedCentreValue(tiles, startLocations, geography.structure, width, height, wraps, effectiveNarrativeContract);
-    if (resolved.modifier === "DOOMSDAY") applyDoomsdayTheme(tiles, startLocations, width, height, wraps, random, Boolean(space));
+    if (resolved.modifier === "DOOMSDAY") applyDoomsdayTheme(tiles, startLocations, width, height, wraps, random, stablePlacement);
     applyNarrativeBrutalFrontierContent(
       tiles,
       [...FEATURES],
@@ -5154,7 +5155,7 @@ function generateMapInternal(options: MapGenerationOptions, onProgress?: (stage:
   };
   if (resolved.engine === "ECCENTRIC") {
     onProgress?.("Compiling dense subregions and world grammars");
-    const rawGeography = generateEccentricGeography(nativeGenerationOptions, width, height, wraps, seed, random, scale, nativeConstraints, narrativeAdapter);
+    const rawGeography = generateEccentricGeography(nativeGenerationOptions, width, height, wraps, seed, random, scale, nativeConstraints, narrativeAdapter, stablePlacement);
     observeNarrativeStage("RAW_NATIVE", rawGeography);
     const attachedGeography = attachNarrativeStructure({ ...rawGeography, structure: { ...rawGeography.structure, narrativeSkeleton, narrativeProgram } }, narrativeSkeleton, width, height, wraps);
     // Eccentric's graph compiler has already bound its retained causes to real
@@ -8204,8 +8205,8 @@ function generateMapInternal(options: MapGenerationOptions, onProgress?: (stage:
   const cityStates = placeCityStateLocations(tiles, width, height, cityStateCount, actualPlayerCount, wraps, majorStarts, random, resolved.cityStateMinSpacing, resolved.cityStateDistribution, resolved.cityStateCoastalPreference);
   const startLocations = [...majorStarts, ...cityStates];
   onProgress?.("Placing resources and wonders");
-  applyResourceRules(tiles, startLocations, width, height, wraps, resolved, random, [], [], Boolean(space));
-  placeWondersAndSites(tiles, startLocations, width, height, wraps, resolved, random, undefined, Boolean(space));
+  applyResourceRules(tiles, startLocations, width, height, wraps, resolved, random, [], [], stablePlacement);
+  placeWondersAndSites(tiles, startLocations, width, height, wraps, resolved, random, undefined, stablePlacement);
   applyNarrativeContent(tiles, [...RESOURCES], narrativeSkeleton, width, height, wraps, effectiveNarrativeContract, narrativeStructure);
   applyNarrativeRiverValleyContent(tiles, [...RESOURCES], startLocations, width, height, wraps, effectiveNarrativeContract);
   balanceEquivalentPolisStarts(tiles, startLocations, width, height, wraps, resolved);
@@ -8214,7 +8215,7 @@ function generateMapInternal(options: MapGenerationOptions, onProgress?: (stage:
     if (object.attributes?.effect !== "BARREN") continue;
     for (const index of object.tileIndices) tiles[index] = { ...tiles[index], feature: 255, resource: 255, resourceAmount: 0, wonder: 255 };
   }
-  if (resolved.modifier === "DOOMSDAY") applyDoomsdayTheme(tiles, startLocations, width, height, wraps, random, Boolean(space));
+  if (resolved.modifier === "DOOMSDAY") applyDoomsdayTheme(tiles, startLocations, width, height, wraps, random, stablePlacement);
   if (fieldPlan?.grammarFamily === "FIELD_PATCHWORK_PROVINCES") {
     const provinces = new Map(nativeFieldObjects.filter((object) => object.attributes?.role === "PATCHWORK_PROVINCE")
       .map((object) => [object.id.replace(/^narrative-/, ""), object]));

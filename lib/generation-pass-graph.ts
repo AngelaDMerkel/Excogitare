@@ -56,6 +56,8 @@ export type GenerationControl = {
   fieldConstruction?: "BRANCHING";
   /** Generate local features in physical hex space within the requested grid. */
   coordinateSpace?: "HEX";
+  /** Classic retains the original draw order with V3 hex geometry. */
+  placementOrder?: "CLASSIC" | "STABLE";
   /** Internal ordered grammar negotiation. Public recipes remain immutable; a
    * candidate is regenerated against this exact authored relaxation prefix. */
   narrativeRelaxationIds?: readonly string[];

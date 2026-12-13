@@ -1,0 +1,1 @@
+export const resourceGroup = (name: string) => /WHEAT|CATTLE|SHEEP|DEER|FISH/.test(name) ? 'bonus' : /IRON|HORSE/.test(name) ? 'earlyStrategic' : /COAL|OIL|ALUMINUM|URANIUM/.test(name) ? 'lateStrategic' : name ? 'luxury' : 'none';

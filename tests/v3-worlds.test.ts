@@ -122,7 +122,7 @@ test('Redistribution preserves each opening on all 36 review worlds and asymmetr
 test('Advanced preserves engine-authored content after native placement', async () => {
   const { generateMapFoundation } = await import('../lib/map-generator.ts');
   for (const preset of ['MYTHIC_REGIONS', 'OPPOSING_FRONTS', 'DYNAMIC_EARTH', 'CONTINENTS']) {
-    const input = { mode: 'ADVANCED', options: { preset, size: 'TINY', players: 4, cityStates: 2 }, recipe: { archetype: 'EXISTING' } };
+    const input = { mode: 'ADVANCED', generationStyle: 'STRATEGIC', options: { preset, size: 'TINY', players: 4, cityStates: 2 }, recipe: { archetype: 'EXISTING' } };
     const { map, provenance } = generateV3(input, 'native-sites');
     const native = generateMapFoundation(map.recipe!, undefined, { fieldConstruction: 'BRANCHING', coordinateSpace: 'HEX' });
     const content = (tiles: typeof map.tiles) => tiles.map(t => [t.wonder, t.improvement, t.resource, t.resourceAmount]);

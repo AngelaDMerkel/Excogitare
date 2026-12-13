@@ -15,7 +15,21 @@ export const STANDARD_CHOICES = {
 } as const;
 export type StandardParameters = { [K in keyof typeof STANDARD_CHOICES]: (typeof STANDARD_CHOICES)[K][number] };
 export const STANDARD_DEFAULTS: StandardParameters = { players: 4, size: 'STANDARD', geometry: 'STANDARD', mobility: 'MODERATE', isolation: 'MODERATE', water: 'MODERATE', mountains: 'MODERATE', challenge: 'MODERATE', regionalVariety: 'VARIED', competition: 'MODERATE', climate: 'TEMPERATE', openings: 'BALANCED' };
-export type V3Request = { mode: 'STANDARD'; seed: string; parameters: StandardParameters } | { mode: 'ADVANCED'; seed: string; options: Partial<MapGenerationOptions>; recipe: Partial<Pick<GenerationRecipe, 'scale' | 'archetype' | 'archetypeIntensity' | 'effort'>> };
+export const GENERATOR_VERSIONS = { CLASSIC: '5', STRATEGIC: '6' } as const;
+export type GenerationStyle = keyof typeof GENERATOR_VERSIONS;
+export type V3Request = { seed: string; generationStyle: GenerationStyle } & (
+  | { mode: 'STANDARD'; parameters: StandardParameters }
+  | { mode: 'ADVANCED'; options: Partial<MapGenerationOptions>; recipe: Partial<Pick<GenerationRecipe, 'scale' | 'archetype' | 'archetypeIntensity' | 'effort'>> }
+);
+
+// Resolve once, independently of Randomise's parameter draws. Replaying a
+// snapshot and all candidate retries use its concrete generator.
+function resolveStyle(value: unknown, seed: string): GenerationStyle {
+  if (value === undefined) return 'CLASSIC';
+  if (value === 'CLASSIC' || value === 'STRATEGIC') return value;
+  if (value === 'RANDOM') return randomStream(seed, 'generation-style')() < .5 ? 'CLASSIC' : 'STRATEGIC';
+  throw new Error('Unsupported generation style.');
+}
 export function randomStream(seed: string, stage: string) {
   let state = deterministicPassSeed(seed, `V3:${stage}`, 1);
   return () => { state += 0x6d2b79f5; let t = state; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -41,17 +55,18 @@ export function normalizeV3Request(input: unknown, suppliedSeed?: string): V3Req
   if (typeof seedValue !== 'string') throw new Error('A text seed is required.');
   const seed = seedValue.trim();
   if (!seed || seed.length > 160) throw new Error('A seed of 1–160 characters is required.');
+  const generationStyle = resolveStyle(raw.generationStyle, seed);
   if (raw.mode === 'RANDOMISE') {
     const random = randomStream(seed, 'randomise'), parameters = { ...STANDARD_DEFAULTS };
     for (const key of Object.keys(STANDARD_CHOICES) as (keyof StandardParameters)[]) if (key !== 'openings') (parameters as Record<string, unknown>)[key] = choose((key === 'size' ? V3_RANDOM_SIZES : key === 'geometry' ? V3_RANDOM_GEOMETRIES : STANDARD_CHOICES[key]) as readonly unknown[], random);
     if (raw.fullSizeRange !== undefined && typeof raw.fullSizeRange !== 'boolean') throw new Error('The random size policy must be enabled or disabled.');
     if (!raw.fullSizeRange) parameters.size = choose(['TINY', 'SMALL', 'STANDARD'] as const, random);
-    return { mode: 'STANDARD', seed, parameters };
+    return { mode: 'STANDARD', seed, generationStyle, parameters };
   }
   if (raw.mode === 'STANDARD') {
     const values = { ...STANDARD_DEFAULTS, ...object(raw.parameters ?? {}) };
     for (const [key, value] of Object.entries(values)) if (!(STANDARD_CHOICES[key as keyof StandardParameters] as readonly unknown[] | undefined)?.includes(value)) throw new Error(`Unsupported Standard ${key}: ${String(value)}.`);
-    return { mode: 'STANDARD', seed, parameters: values as StandardParameters };
+    return { mode: 'STANDARD', seed, generationStyle, parameters: values as StandardParameters };
   }
   if (raw.mode !== 'ADVANCED') throw new Error('Choose Standard or Advanced generation.');
   const options = object(raw.options ?? {}), recipe = object(raw.recipe ?? {});
@@ -65,7 +80,7 @@ export function normalizeV3Request(input: unknown, suppliedSeed?: string): V3Req
   for (const [key, value] of Object.entries(recipe)) if (!recipeDomains[key]?.includes(String(value))) throw new Error(`Unsupported recipe ${key}.`);
   const preset = MAP_PRESETS.find(p => p.id === options.preset);
   if (preset && options.engine && preset.engine !== options.engine) throw new Error('The map type belongs to a different engine.');
-  return { mode: 'ADVANCED', seed, options: { ...options, seed }, recipe: { ...recipe } } as V3Request;
+  return { mode: 'ADVANCED', seed, generationStyle, options: { ...options, seed }, recipe: { ...recipe } } as V3Request;
 }
 export function advancedRecipe(request: Extract<V3Request, { mode: 'ADVANCED' }>): GenerationRecipe {
   const random = randomStream(request.seed, 'plan');

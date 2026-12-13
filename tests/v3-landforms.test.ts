@@ -104,7 +104,7 @@ test('The reproduced native ellipses are corrected before climate and resource p
 });
 
 test('Accepted V3 output retains its new geometry through game-map round trip', () => {
-  const result = generateV3({ mode: 'STANDARD', parameters: { size: 'TINY', water: 'HIGH', isolation: 'HIGH', players: 4 } }, 'coastline-round-trip');
+  const result = generateV3({ mode: 'STANDARD', generationStyle: 'STRATEGIC', parameters: { size: 'TINY', water: 'HIGH', isolation: 'HIGH', players: 4 } }, 'coastline-round-trip');
   assert.equal(result.provenance.version, '6');
   assert.equal(result.provenance.assessment.coastlines.accepted, true);
   const restored = parseCiv5Map(serializeCiv5Map(result.map), result.map.name);

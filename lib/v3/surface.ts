@@ -53,14 +53,14 @@ export function developV3Surface(source: Civ5Map, request: V3Request, plan: V3Pl
         regional * .3 * variety - harshness * .13 - aridity * .15);
     }
     const cycle = waterCycle(map, graph, plan, temperature, moisture, variety);
-    const regions = climateRegions(map, graph, deterministicPassSeed(request.seed, 'V3:regions', 1), temperature, moisture, variety);
-    provinces = regions.provinces;
+    const regions = request.generationStyle === 'STRATEGIC' ? climateRegions(map, graph, deterministicPassSeed(request.seed, 'V3:regions', 1), temperature, moisture, variety) : undefined;
+    provinces = regions?.provinces;
     for (let i = 0; i < map.tiles.length; i++) {
       const tile = map.tiles[i], x = i % map.width, y = Math.floor(i / map.width);
       if (isWaterTerrain(map, tile)) {
         // Vary shelf width regionally while retaining the band next to land.
         const shelf = noise(x / 8, y / 8, seed ^ 139);
-        const breadth = Math.max(1, coastWidth + (shelf < .25 ? -1 : shelf > .72 && isolation < .9 ? 1 : 0));
+        const breadth = !regions ? coastWidth : Math.max(1, coastWidth + (shelf < .25 ? -1 : shelf > .72 && isolation < .9 ? 1 : 0));
         tile.terrain = terrain(coastDistance[i] <= breadth ? 'COAST' : 'OCEAN');
         tile.elevation = 0; tile.feature = !fields.paths[i] && temperature[i] < .13 && ice >= 0 ? ice : 255;
         continue;
@@ -70,8 +70,11 @@ export function developV3Surface(source: Civ5Map, request: V3Request, plan: V3Pl
       if (tile.terrain < 0) throw new Error('The engine omitted a required terrain definition.');
       tile.feature = 255;
       if (tile.elevation === 2 || tile.wonder !== 255) continue;
-      const adoption = noise(x / 3.6, y / 3.6, seed ^ 9217) * .71 + noise(x / 8, y / 8, seed ^ 7103) * .29;
-      if (adoption < friction * (m * .6 + regions.cover[i] * .65 + .26)) {
+      const adoption = regions
+        ? noise(x / 3.6, y / 3.6, seed ^ 9217) * .71 + noise(x / 8, y / 8, seed ^ 7103) * .29
+        : noise(x / 2.3, y / 2.3, seed ^ 9217);
+      const cover = regions ? m * .6 + regions.cover[i] * .65 + .26 : m + .35;
+      if (adoption < friction * cover) {
         const feature = m > .72 && tile.elevation === 0 && t > .3 && adoption < friction * .18 ? marsh : t > .7 && m > .62 ? jungle : forest;
         if (feature >= 0 && featurePlacementVerdict(map, { ...tile, feature }).valid) tile.feature = feature;
       }

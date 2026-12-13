@@ -68,7 +68,7 @@ test('Path distances use physical projection and the closest wrapped image of th
 test('All native engines generate in square, wide and tall grids with retained water and exports', () => {
   for (const [engine, preset] of [['EXCOGITARE', 'CONTINENTS'], ['ECCENTRIC', 'LIVING_WORLD'], ['PHYSICAL', 'DYNAMIC_EARTH'], ['POLIS', 'OPPOSING_FRONTS']] as const) {
     for (const geometry of ['SQUARE', 'WIDE', 'TALL'] as const) {
-      const result = generateV3({ mode: 'ADVANCED', options: { engine, preset, size: 'TINY', geometry, players: 4, cityStates: 2, waterPercent: 55 } }, `canvas-${engine}-${geometry}`);
+      const result = generateV3({ mode: 'ADVANCED', generationStyle: 'STRATEGIC', options: { engine, preset, size: 'TINY', geometry, players: 4, cityStates: 2, waterPercent: 55 } }, `canvas-${engine}-${geometry}`);
       const { map, provenance } = result, dimensions = resolveMapDimensions('TINY', geometry);
       assert.equal(provenance.version, '6');
       assert.equal(provenance.plan.recipe.engine, engine);

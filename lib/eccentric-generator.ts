@@ -2288,6 +2288,7 @@ export function generateEccentricGeography(
   scale: WorldScale = "GLOBAL",
   constraints?: GenerationConstraintPayload,
   narrative?: NarrativeAdapterPlan,
+  stablePlacement = narrative?.native.coordinateSpace === "HEX",
 ): EccentricGeography {
   const area = width * height;
   const character = worldCharacterProfile(options.style);
@@ -2932,7 +2933,7 @@ export function generateEccentricGeography(
   // Pass 6: non-self-intersecting ranges follow one side of coastal arcs and
   // the borders between dissonant regional palettes.
   const desiredRangeEdges = Math.max(1, Math.round(edges.length * clamp(options.mountainPercent / 100, 0, 0.38) * (options.fantasticality === "UNBOUND" ? 2.15 : 1.72) * character.eccentric.rangeLength));
-  const mountainSelection = selectMountainEdges(edges, desiredRangeEdges, options.coastalRangePercent, options.fantasticality, character.eccentric.rangeLength, random, seed + 809, graphPlan?.coordinateSpace === "HEX");
+  const mountainSelection = selectMountainEdges(edges, desiredRangeEdges, options.coastalRangePercent, options.fantasticality, character.eccentric.rangeLength, random, seed + 809, stablePlacement);
   const mountainCore = new Uint8Array(area);
   const boundaryDistance = new Uint8Array(area);
   for (let index = 0; index < area; index += 1) {

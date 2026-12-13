@@ -8,7 +8,10 @@ import { adjacency, reachable } from '../lib/v3/spatial.ts';
 import { routeControl } from '../lib/v3/openings.ts';
 import { analyseMapLayers } from '../lib/v3/map-layers.ts';
 
-const versions = { current: generateV3 };
+const versions = {
+  current: (request, seed) => generateV3({ ...request, generationStyle: 'STRATEGIC' }, seed),
+  baseline: (request, seed) => generateV3({ ...request, generationStyle: 'CLASSIC' }, seed),
+};
 if (process.argv[2]) versions.baseline = (await import(pathToFileURL(resolve(process.argv[2], 'lib/v3/generate.ts')).href)).generateV3;
 const scenarios = {
   defaults: [16, { size: 'STANDARD' }],

@@ -18,7 +18,7 @@ test('V3 rejects malformed controls and isolates Standard and Advanced drafts', 
   assert.throws(() => normalizeV3Request({ mode: 'ADVANCED', options: { engine: 'PHYSICAL', preset: 'PANGAEA' } }, 'seed'), /different engine/);
   assert.throws(() => normalizeV3Request({ mode: 'ADVANCED', recipe: { scale: 'UNBOUNDED' } }, 'seed'), /scale/);
   const request = normalizeV3Request({ mode: 'STANDARD', options: { waterPercent: 90 } }, 'seed');
-  assert.deepEqual(request, { mode: 'STANDARD', seed: 'seed', parameters: STANDARD_DEFAULTS });
+  assert.deepEqual(request, { mode: 'STANDARD', seed: 'seed', generationStyle: 'CLASSIC', parameters: STANDARD_DEFAULTS });
   const advanced = normalizeV3Request({ mode: 'ADVANCED', options: { engine: 'PHYSICAL', preset: 'DYNAMIC_EARTH', seed: 'fixed' }, parameters: { water: 'MINIMAL' } });
   assert.equal(compileV3Plan(advanced).recipe.settings.waterPercent, 62);
 });

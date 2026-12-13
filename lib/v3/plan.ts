@@ -10,7 +10,7 @@ import { HEX_ROW_HEIGHT } from '../generation-space.ts';
 export type V3Plan = { contact: ContactPlan; asymmetric: boolean; version: 1; seed: string; premise: string; isolationMechanism: 'OPEN' | 'OCEAN' | 'PASSES' | 'DRY_INTERIOR'; recipe: GenerationRecipe; homelands: { x: number; y: number }[]; minimumOpeningLand: number; resourceFloor: number; competition: number; isolationStrength: number };
 // A continuous affinity keeps neighbouring settings related, with a
 // repeatable weighted choice among every compatible native model.
-function selectFoundation(p: StandardParameters, seed: string, water: number, peaks: number, competition: number, contact: ContactPlan, exclude: Set<MapPresetId>) {
+function selectFoundation(p: StandardParameters, seed: string, water: number, peaks: number, competition: number, contact: ContactPlan | undefined, exclude: Set<MapPresetId>) {
   const random = randomStream(seed, 'foundation');
   const affinity = (preset: MapPresetId) => {
     switch (preset) {
@@ -36,6 +36,7 @@ function selectFoundation(p: StandardParameters, seed: string, water: number, pe
     const excess = Math.max(0, low - water, water - high);
     const fit = excess > 7 ? 0 : Math.exp(-mismatch / 16 - excess / 4 - Math.abs(envelope.preferredMountains - peaks) / 16);
     const strategic = preset.engine === 'POLIS' ? .3 + competition * 2.7 : 1;
+    if (!contact) return { preset, weight: affinity(preset.id) * fit * strategic };
     const fragmented = ['CONTINENTS','EARTHSEA','TECTONIC_CONTINENTS','RIFT_REALMS','RIFTWORLD','MYTHIC_REGIONS','DYNAMIC_EARTH','WILD_REGIONS'].includes(preset.id);
     const island = ['SHATTERED_ARCHIPELAGO','ISLAND_ARC_EARTH','ARCHIPELAGO','THALASSIC_LEAGUE'].includes(preset.id);
     let preference = 1;
@@ -71,10 +72,10 @@ export function compileV3Plan(request: V3Request, exclude = new Set<MapPresetId>
   const contactRoll = randomStream(request.seed, 'contact')();
   const separation = (isolation - .5) * .48 + (water - 48) / 140 - (competition - .33) * .25;
   const preference = contactRoll + separation;
-  const contact: ContactPlan = p.players < 3 || water < 20 ? 'NATIVE' :
+  const contact: ContactPlan = request.generationStyle === 'CLASSIC' || p.players < 3 || water < 20 ? 'NATIVE' :
     preference < .26 ? 'SHARED' : preference < .48 ? 'NATIVE' :
     preference < .7 && p.players >= 4 ? 'BLOCS' : preference < .94 ? 'FRONTIER' : 'SCATTERED';
-  const preset = selectFoundation(p, request.seed, water, mountains, competition, contact, exclude);
+  const preset = selectFoundation(p, request.seed, water, mountains, competition, request.generationStyle === 'CLASSIC' ? undefined : contact, exclude);
   const abundance = p.challenge === 'GENTLE' ? 'ABUNDANT' : p.challenge === 'HARSH' ? 'SCARCE' : 'STANDARD';
   const options: MapGenerationOptions = { ...DEFAULT_GENERATION_OPTIONS, engine: preset.engine, preset: preset.id, seed: request.seed, size: p.size, geometry: p.geometry, players: p.players, cityStates: p.players, style: 'REALISTIC', wrapType: 'NONE', waterPercent: water, mountainPercent: mountains, climate: ['COLD', 'COOL'].includes(p.climate) ? 'COOL' : ['WARM', 'HOT'].includes(p.climate) ? 'HOT' : 'TEMPERATE', rainfall: mechanism === 'DRY_INTERIOR' && isolation > .6 ? 'ARID' : choose(['NORMAL', 'WET'] as const, random), climateRealism: true, regionClimateLogic: 'ORDERED', regionContrast: p.regionalVariety === 'DRAMATIC' ? 'EXTREME' : p.regionalVariety === 'UNIFORM' ? 'BLENDED' : 'VARIED', granularity: p.regionalVariety === 'DRAMATIC' ? 'VERY_HIGH' : p.regionalVariety === 'UNIFORM' ? 'LOW' : 'FAIR', bonusAbundance: abundance, strategicAbundance: abundance, luxuryAbundance: abundance, balance: 'STANDARD', startQuality: 'STANDARD', strategicBalance: false, polisExpansionPressure: competition > .6 ? 'IMMEDIATE' : competition < .2 ? 'RELAXED' : 'STANDARD', polisContestedResourcePercent: Math.round(15 + competition * 65), polisChokepointDensity: Math.round(isolation * 80), polisSymmetry: 'EQUIVALENT', wonderCount: Math.max(2, Math.round(p.players / 2)), dominantTerrains: [] };
   if (p.regionalVariety === 'DRAMATIC') {
