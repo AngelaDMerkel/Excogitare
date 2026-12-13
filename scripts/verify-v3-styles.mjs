@@ -1,0 +1,127 @@
+// Run against a built V3 preview with an optional screenshot directory.
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL });
+const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+const errors = [];
+page.on('pageerror', error => errors.push(error.message));
+const click = selector => page.locator(selector).click();
+const preference = () => page.locator('#generation-style').inputValue();
+const active = () => page.evaluate(() => [current.historyId, current.v3?.request.generationStyle, current.v3?.version]);
+const ready = () => page.waitForFunction(() => document.body.getAttribute('aria-busy') === 'false');
+const settle = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))));
+const choose = async value => {
+  await click('#menu-generation-style');
+  await click('#setting-options [data-value="' + value + '"]');
+  assert.equal(await preference(), value);
+};
+const frame = () => page.locator('.panel').boundingBox();
+async function roll(seed, action, expected) {
+  const before = await active();
+  // Keep the actual client and worker. Replace just the next seed draw.
+  await page.evaluate(seed => {
+    const uuid = crypto.randomUUID;
+    crypto.randomUUID = () => { crypto.randomUUID = uuid; return seed; };
+  }, seed);
+  if (action.startsWith('#')) await click(action);
+  else {
+    await page.mouse.click(3, 3);
+    await page.keyboard.press(action);
+  }
+  await ready();
+  const [id, style, version] = await active();
+  assert.notEqual(id, before[0], await page.locator('#toast').textContent());
+  assert.equal(style, expected);
+  assert.equal(version, style === 'CLASSIC' ? '5' : '6');
+  assert.equal(await page.evaluate(() => current.v3.request.seed), seed);
+  assert.match(await page.locator('#generation-summary').textContent(), style === 'CLASSIC' ? /Classic ·/ : /Strategic ·/);
+}
+try {
+  await page.goto(process.argv[2] || 'http://127.0.0.1:3036/', { waitUntil: 'networkidle' });
+  await ready();
+  assert.equal(await preference(), 'CLASSIC');
+  for (const [width, height] of [[1440,900],[1280,720],[980,600],[900,480],[645,853]]) {
+    await page.setViewportSize({ width, height });
+    await settle();
+    const standard = await frame();
+    const trigger = await page.locator('#menu-generation-style').boundingBox();
+    const players = await page.locator('#menu-standard-players').boundingBox();
+    assert.equal(trigger.x, players.x);
+    assert.equal(trigger.width, players.width);
+    assert.ok(trigger.y + trigger.height < players.y);
+    assert.ok(await page.locator('.panel-scroll').evaluate(p => p.scrollHeight <= p.clientHeight + 1));
+    await click('#menu-generation-style');
+    const menu = await page.locator('#setting-options').boundingBox();
+    assert.ok(Math.abs(menu.x - trigger.x) < 1 && Math.abs(menu.y - trigger.y - trigger.height - 6) < 1);
+    assert.deepEqual(await page.locator('#setting-options [role=option]').allTextContents(), ['Classic','Strategic','Random']);
+    await page.keyboard.press('Escape');
+    await click('#advanced-options > summary');
+    await settle();
+    assert.deepEqual(await frame(), standard);
+    assert.deepEqual(await page.locator('#menu-generation-style').boundingBox(), trigger);
+    await click('#refine-tab');
+    await settle();
+    assert.deepEqual(await frame(), standard);
+    assert.equal(await page.locator('#menu-generation-style').isVisible(), false);
+    await click('#generate-tab');
+    await click('#advanced-options > summary');
+  }
+  await page.setViewportSize({ width:1440, height:900 });
+  await settle();
+  const initial = await frame();
+  await roll('comparison-11', 'g', 'CLASSIC');
+  const first = await active();
+  await click('#menu-generation-style');
+  await page.mouse.move(4,4);
+  if (process.argv[3]) await page.screenshot({ path: process.argv[3] + '/generation-style.jpg', quality: 92 });
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  assert.equal(await preference(), 'STRATEGIC');
+  assert.deepEqual(await active(), first);
+  await page.reload({ waitUntil: 'networkidle' });
+  await ready();
+  assert.equal(await preference(), 'STRATEGIC');
+  assert.deepEqual(await active(), first);
+  await roll('field-check-2', '#surprise', 'STRATEGIC');
+  await choose('RANDOM');
+  await roll('comparison-11', '#surprise', 'CLASSIC');
+  await roll('v3-random-9', 'r', 'STRATEGIC');
+  assert.equal(await preference(), 'RANDOM');
+  assert.deepEqual(await frame(), initial);
+  await page.locator('.world-card').nth(1).click();
+  assert.equal(await preference(), 'RANDOM');
+  assert.equal((await active())[1], 'CLASSIC');
+  await click('.prototype-info summary');
+  await click('#use-map-settings');
+  assert.equal(await preference(), 'CLASSIC');
+  await click('.prototype-info summary');
+  await click('#undo-map-settings');
+  assert.equal(await preference(), 'RANDOM');
+  await click('#advanced-options > summary');
+  await choose('CLASSIC');
+  await click('#menu-advanced-style');
+  await click('#setting-options [data-value=FANTASTICAL]');
+  await choose('STRATEGIC');
+  assert.equal(await page.locator('#advanced-style').inputValue(), 'FANTASTICAL');
+  await click('#reset-advanced');
+  assert.equal(await preference(), 'STRATEGIC');
+  await choose('CLASSIC');
+  const old = await active();
+  await page.evaluate(() => {
+    document.getElementById('surprise').click();
+    if (!document.getElementById('generation-style').disabled) throw new Error('Style still enabled during generation');
+    document.getElementById('surprise').click();
+  });
+  await ready();
+  assert.deepEqual(await active(), old);
+  await page.setViewportSize({ width:390, height:760 });
+  await settle();
+  assert.equal(await page.locator('#menu-generation-style').isVisible(), false);
+  await roll('v3-random-7', '#mobile-randomise', 'CLASSIC');
+  const download = page.waitForEvent('download');
+  await click('#mobile-save');
+  assert.match((await download).suggestedFilename(), /[.]Civ5Map$/);
+  assert.deepEqual(errors, []);
+  console.log('Style menu, layout, shortcuts, persistence, Random, history, Advanced, cancellation and mobile passed.');
+} finally { await browser.close(); }
