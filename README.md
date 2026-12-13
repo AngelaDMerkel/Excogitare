@@ -41,6 +41,8 @@ Standard chooses a map type that fits your settings. Generate again with the sam
 
 For dry extremes, try **Hot**, **Minimal** water and **Harsh** challenge. For a mix of sea lanes and contested shores, try **High** water and **Dramatic** regional variety. Wind, rain shadows and distance from the coast shape the result.
 
+In **Inland Sea Crossroads**, water spreads through low ground. The remaining divides create narrow sea passages and potential canal sites. Use **Layers → Movement** to inspect the land approaches. On narrow maps or at high water levels, the generator can fit fewer basins.
+
 **Map details** shows the seed, premise and assessment notes. **Use this map’s settings** loads a generated snapshot’s source Standard or Advanced controls for another roll with a fresh seed. **Undo settings change** restores your previous drafts until you edit the controls. Refine edits are separate from those source settings. While a map is being built, **Cancel generation** preserves your current map.
 
 ## Advanced options
@@ -56,6 +58,8 @@ Expand **Advanced options** inside Generate to replace the Standard controls. Co
 - **Resources and starts:** set bonus, luxury and strategic abundance, regional distribution, players, city states, start quality and team geography.
 - **Wonders and sites:** adjust natural wonders, barbarian camps and ancient ruins.
 - **Seed and effort:** enter a seed to repeat a setup with the same settings and generator version, or change generation effort.
+
+New rolls check both sides of the coastline, including inland water. If a combination cannot produce a valid map, the current map stays open. Earlier snapshots retain their original terrain. A seed may produce a different map after a generator update.
 
 Use **Reset advanced** to return its choices to Automatic. Standard settings remain available when you collapse the section.
 
