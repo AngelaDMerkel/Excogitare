@@ -89,3 +89,28 @@ test('Expansion assessment sees separate viable districts and the stage at which
   assert.ok(report.destinations.every((s,i)=>report.destinations.slice(0,i).every(t=>distance(map,s.index,t.index)>=5)));
   assert.deepEqual(map,before);
 });
+
+test('District placement conserves the inventory, keeps offshore deposits at sea and protects openings', async () => {
+  const { distributeResources } = await import('../lib/v3/ecology.ts');
+  const { openingAreas } = await import('../lib/v3/openings.ts');
+  const { normalizeV3Request } = await import('../lib/v3/request.ts');
+  const { compileV3Plan } = await import('../lib/v3/plan.ts');
+  const map = fixture();
+  map.resources = ['RESOURCE_WHEAT','RESOURCE_GOLD','RESOURCE_IRON','RESOURCE_HORSE','RESOURCE_FISH','RESOURCE_OIL'];
+  map.startLocations = [3,29].map((x,player)=>({x,y:7,player,team:player,playable:true,cityState:false,civilization:'',leader:''}));
+  map.tiles.forEach((t,i)=>{
+    const x = i % map.width;
+    if (i < 4*map.width) t.terrain = i < 3*map.width ? 0 : 1;
+    else if (x > 13 && x < 24) t.elevation = 1;
+    if (i % 19 === 0) { t.resource = t.terrain < 2 ? 4 + i % 2 : 1 + i % 3; t.resourceAmount = 1 + i % 4; }
+  });
+  const request = normalizeV3Request({mode:'STANDARD'},'habitat');
+  assert.ok(request.mode === 'STANDARD');
+  const before = structuredClone(map);
+  const inventory = (m:Civ5Map) => m.tiles.filter(t=>t.resource!==255).map(t=>[t.resource,t.resourceAmount,t.terrain<2]).sort();
+  assert.ok(distributeResources(map,compileV3Plan(request),request.parameters)>0);
+  assert.deepEqual(inventory(map),inventory(before));
+  for (const i of openingAreas(map).flat()) assert.deepEqual(map.tiles[i],before.tiles[i]);
+  const hills = map.tiles.filter(t=>[1,2].includes(t.resource));
+  assert.ok(hills.filter(t=>t.elevation===1).length > hills.length / 2);
+});
