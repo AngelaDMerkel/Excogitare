@@ -1,3 +1,4 @@
+import { climateRegions, type Province } from './regions.ts';
 import { regionalFields, waterCycle, resolveDrainage } from './environments.ts';
 import { reconstructCiv5RiverEdgeSystems } from '../rivers.ts';
 import type { Civ5Map } from '../civ5-map.ts';
@@ -10,12 +11,13 @@ import { markGenerationStructureStale } from '../generation-structure.ts';
 import { adjacency, clamp, noise } from './spatial.ts';
 import type { V3Request } from './request.ts';
 import type { V3Plan } from './plan.ts';
-export type ClimateEvidence = { source: 'NATIVE' | 'INFERRED'; temperature: number[]; moisture: number[]; changedTiles: number };
+export type ClimateEvidence = { source: 'NATIVE' | 'INFERRED'; temperature: number[]; moisture: number[]; changedTiles: number; provinces?: Province[] };
 export function developV3Surface(source: Civ5Map, request: V3Request, plan: V3Plan, native?: EngineNarrativeStageSnapshot): { map: Civ5Map; climate: ClimateEvidence } {
   let map = { ...source, tiles: source.tiles.map(tile => ({ ...tile })) };
   const seed = deterministicPassSeed(request.seed, 'V3:climate', 1);
   const temperature = map.tiles.map((t, i) => clamp(native?.temperatures?.[i] ?? (1 - Math.abs((Math.floor(i / map.width) + .5) / map.height * 2 - 1)) * .85 - t.elevation * .08));
   const moisture = map.tiles.map((t, i) => clamp(native?.moistures?.[i] ?? ({ 2: .72, 3: .45, 4: .12, 5: .4, 6: .3 }[t.terrain] ?? .8)));
+  let provinces: Province[] | undefined;
   if (request.mode === 'STANDARD') {
     const p = request.parameters, variety = { UNIFORM: .18, SUBTLE: .55, VARIED: 1, DRAMATIC: 1.6 }[p.regionalVariety];
     const thermalShift = { COLD: -.34, COOL: -.12, TEMPERATE: 0, WARM: .12, HOT: .36 }[p.climate];
@@ -51,16 +53,25 @@ export function developV3Surface(source: Civ5Map, request: V3Request, plan: V3Pl
         regional * .3 * variety - harshness * .13 - aridity * .15);
     }
     const cycle = waterCycle(map, graph, plan, temperature, moisture, variety);
+    const regions = climateRegions(map, graph, deterministicPassSeed(request.seed, 'V3:regions', 1), temperature, moisture, variety);
+    provinces = regions.provinces;
     for (let i = 0; i < map.tiles.length; i++) {
       const tile = map.tiles[i], x = i % map.width, y = Math.floor(i / map.width);
-      if (isWaterTerrain(map, tile)) { tile.terrain = terrain(coastDistance[i] <= coastWidth ? 'COAST' : 'OCEAN'); tile.elevation = 0; tile.feature = !fields.paths[i] && temperature[i] < .13 && ice >= 0 ? ice : 255; continue; }
+      if (isWaterTerrain(map, tile)) {
+        // Vary shelf width regionally while retaining the band next to land.
+        const shelf = noise(x / 8, y / 8, seed ^ 139);
+        const breadth = Math.max(1, coastWidth + (shelf < .25 ? -1 : shelf > .72 && isolation < .9 ? 1 : 0));
+        tile.terrain = terrain(coastDistance[i] <= breadth ? 'COAST' : 'OCEAN');
+        tile.elevation = 0; tile.feature = !fields.paths[i] && temperature[i] < .13 && ice >= 0 ? ice : 255;
+        continue;
+      }
       const t = temperature[i], m = moisture[i];
       tile.terrain = terrain(t < .12 ? 'SNOW' : t < .27 ? 'TUNDRA' : m < .24 && t > .38 ? 'DESERT' : m > .5 ? 'GRASS' : 'PLAINS');
       if (tile.terrain < 0) throw new Error('The engine omitted a required terrain definition.');
       tile.feature = 255;
       if (tile.elevation === 2 || tile.wonder !== 255) continue;
-      const adoption = noise(x / 2.3, y / 2.3, seed ^ 9217);
-      if (adoption < friction * (m + .35)) {
+      const adoption = noise(x / 3.6, y / 3.6, seed ^ 9217) * .71 + noise(x / 8, y / 8, seed ^ 7103) * .29;
+      if (adoption < friction * (m * .6 + regions.cover[i] * .65 + .26)) {
         const feature = m > .72 && tile.elevation === 0 && t > .3 && adoption < friction * .18 ? marsh : t > .7 && m > .62 ? jungle : forest;
         if (feature >= 0 && featurePlacementVerdict(map, { ...tile, feature }).valid) tile.feature = feature;
       }
@@ -73,5 +84,5 @@ export function developV3Surface(source: Civ5Map, request: V3Request, plan: V3Pl
   enforceGeneratedPlacementLegality(map);
   const changedTiles = map.tiles.filter((tile, i) => tile.terrain !== source.tiles[i].terrain || tile.feature !== source.tiles[i].feature || tile.elevation !== source.tiles[i].elevation).length;
   map.structure = markGenerationStructureStale(map.structure, 'V3 develops climate and movement before its own content and starting-opportunity assessment.', ['CLIMATE', 'RELIEF', 'CONTENT', 'STARTS']);
-  return { map, climate: { source: native?.temperatures && native?.moistures ? 'NATIVE' : 'INFERRED', temperature, moisture, changedTiles } };
+  return { map, climate: { source: native?.temperatures && native?.moistures ? 'NATIVE' : 'INFERRED', temperature, moisture, changedTiles, provinces } };
 }

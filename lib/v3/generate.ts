@@ -9,7 +9,7 @@ import { compileV3Plan, homelandConstraints, type V3Plan } from './plan.ts';
 import { developV3Surface, type ClimateEvidence } from './surface.ts';
 import { placeV3Starts, balanceV3Content, type BalanceChanges } from './balance.ts';
 import { assessV3Map, type V3Assessment } from './assessment.ts';
-export const V3_GENERATOR_VERSION = '5';
+export const V3_GENERATOR_VERSION = '6';
 export type V3Phase = 'PLAN' | 'GEOGRAPHY' | 'CLIMATE' | 'STARTS' | 'BALANCE' | 'ASSESS';
 export type V3Progress = { phase: V3Phase; label: string; candidate: number; candidates: number };
 export type V3Provenance = { version: string; state: 'CURRENT' | 'STALE'; request: V3Request; inputHash: string; plan: V3Plan; climate: ClimateEvidence; balance: BalanceChanges; assessment: V3Assessment; candidate: number; passSeeds: Record<string, number> };
@@ -55,7 +55,7 @@ export function generateV3(input: unknown, seed?: string, control: V3Control = {
       map.description = `${plan.premise}. Seed ${request.seed}. ${assessment.geography ? assessment.geography + '. ' : ''}${assessment.warnings.join(' ')} Civ V assigns starts when this ordinary map is loaded.`.replace(/  +/g, ' ').trim();
       map.recipe = recipe;
       map.structure = markGenerationStructureStale(map.structure, 'Legacy narrative evidence is superseded by the independent V3 final-map assessment.', ['RELIEF', 'CLIMATE', 'STARTS', 'CONTENT']);
-      const passSeeds = Object.fromEntries(['plan', 'sea-level', 'foundation', 'homelands', 'climate', 'starts', 'frontiers', 'districts', 'wind', 'runoff', 'balance', 'name'].map(pass => [pass, deterministicPassSeed(request.seed, `V3:${pass}`, 1)]));
+      const passSeeds = Object.fromEntries(['plan', 'sea-level', 'foundation', 'homelands', 'climate', 'starts', 'frontiers', 'districts', 'regions', 'wind', 'runoff', 'balance', 'name'].map(pass => [pass, deterministicPassSeed(request.seed, `V3:${pass}`, 1)]));
       const result: V3Result = { map, provenance: { version: V3_GENERATOR_VERSION, state: 'CURRENT', request, inputHash: generationInputHash(request), plan, climate: surfaced.climate, balance: balanced.changes, assessment, candidate, passSeeds } };
       if (!best || assessment.scoreSpread < best.provenance.assessment.scoreSpread) best = result;
       if (assessment.warnings.every(warning => warning === V3_DIMENSION_WARNING)) return result;
