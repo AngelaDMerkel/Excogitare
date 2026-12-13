@@ -60,6 +60,11 @@ try {
     await settle();
     assert.deepEqual(await frame(), standard);
     assert.deepEqual(await page.locator('#menu-generation-style').boundingBox(), trigger);
+    await click('#menu-advanced-preset');
+    await click('#setting-options [data-value=DYNAMIC_EARTH]');
+    await settle();
+    assert.ok(await page.locator('.panel-scroll').evaluate(p => p.scrollHeight <= p.clientHeight + 1), 'Advanced World overflow at ' + height);
+    await click('#reset-advanced');
     await click('#refine-tab');
     await settle();
     assert.deepEqual(await frame(), standard);

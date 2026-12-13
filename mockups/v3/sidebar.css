@@ -13,7 +13,15 @@ body[data-layout=two-workspaces]:not(.mobile-simple) #generation-preference + #s
 body[data-layout=two-workspaces]:not(.mobile-simple) .legacy-fields{padding-bottom:var(--generation-padding)}
 body[data-layout=two-workspaces]:not(.mobile-simple) :is(.standard-fields,.legacy-fields)>:is(label,.generation-field){display:grid;grid-template-columns:90px minmax(0,1fr);align-items:center;gap:8px;font-size:11px;line-height:1.25;color:var(--ink)}
 body[data-layout=two-workspaces]:not(.mobile-simple) #generate-panel :is(select,input:not([type=checkbox])){width:100%;min-width:0;height:var(--generation-control-height);padding:2px 6px;border:1px solid var(--line);border-radius:6px;background:var(--paper);font-size:11px;line-height:normal;color:var(--ink)}
-body[data-layout=two-workspaces]:not(.mobile-simple) .advanced-actions .text-button{font-size:11px}
+/* The initial World section has five rows. Fit its eight possible group
+   headings in the remaining seven Standard rows, including Reset and rules.
+   Longer expanded groups still scroll inside the shared frame. */
+body[data-layout=two-workspaces]:not(.mobile-simple) .advanced-actions .text-button{font-size:11px;min-height:23px}
+body[data-layout=two-workspaces]:not(.mobile-simple) .legacy-group:first-child{margin-top:0}
+body[data-layout=two-workspaces]:not(.mobile-simple) .legacy-group>summary{
+  padding-block:0;
+  min-height:calc((7 * (var(--generation-control-height) + var(--generation-gap)) - 40px) / 8);
+}
 body[data-layout=two-workspaces]:not(.mobile-simple) .advanced-expansion>summary{min-height:32px;padding-block:8px;font-size:11px}
 body[data-layout=two-workspaces]:not(.mobile-simple) .panel-actions{flex:none;padding-block:8px}
 body[data-layout=two-workspaces]:not(.mobile-simple) .panel-actions .primary{min-height:35px}
