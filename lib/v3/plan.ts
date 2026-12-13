@@ -42,7 +42,14 @@ function selectFoundation(p: StandardParameters, seed: string, water: number, pe
     if (contact === 'BLOCS' || contact === 'FRONTIER') preference = fragmented ? 4 : island ? 1.5 : .58;
     if (contact === 'SCATTERED') preference = island ? 6 : fragmented ? 2 : .35;
     if (contact === 'SHARED') preference = island ? .25 : fragmented ? .7 : 1.4;
-    return { preset, weight: affinity(preset.id) * fit * strategic * preference };
+    // Dramatic regions, isolation and a split population can all favour
+    // the same model. Dampen only overlapping preferences so other
+    // compatible ways to separate players retain a chance.
+    const intent = affinity(preset.id) * strategic;
+    const combined = intent > 1 && preference > 1
+      ? Math.max(intent, preference) * Math.pow(Math.min(intent, preference), .25)
+      : intent * preference;
+    return { preset, weight: fit * combined };
   }).filter(item => item.weight > 0);
   if (!weighted.length) throw new Error('No remaining model fits the requested sea level and population.');
   let target = random() * weighted.reduce((sum, item) => sum + item.weight, 0);

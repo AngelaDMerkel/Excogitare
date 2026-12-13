@@ -96,6 +96,7 @@ export function candidatePenalty(assessment: V3Assessment, plan: V3Plan) {
   if (plan.contact === 'NATIVE' && !plan.homelands.length) return scoreSpread;
   const expected = preferredGroups(plan.contact, strategy.openings.length);
   const mismatch = expected.length > 0 && expected.join() !== strategy.groups.join();
+  const missingDivide = expected.length > 1 && strategy.groups.length === 1;
   const oneWay = strategy.openings.filter(o => o.alternatives.filter(s => s.access !== 'ocean').length < 2).length;
   const narrow = strategy.openings.filter(o => new Set(o.alternatives.map(s => s.kind)).size < 2).length;
   const isolated = strategy.openings.filter(o => o.unreachable > 0).length;
@@ -104,5 +105,8 @@ export function candidatePenalty(assessment: V3Assessment, plan: V3Plan) {
   const room = assessment.starts.map(s => s.expansionLand);
   const disparity = Math.max(...room) / Math.max(1, Math.min(...room));
   const expansion = plan.asymmetric ? 0 : Math.min(30, Math.max(0, disparity - 1.6) * 40);
-  return terrain + expansion + Number(mismatch) * 14 + oneWay * 8 + narrow * 3 + isolated * 8 + contest;
+  // Losing every barrier is more significant than putting a third
+  // neighbour on one side. Prefer a different model if the request fits.
+  const contact = missingDivide ? 26 : mismatch ? 12 : 0;
+  return terrain + expansion + contact + oneWay * 8 + narrow * 3 + isolated * 8 + contest;
 }

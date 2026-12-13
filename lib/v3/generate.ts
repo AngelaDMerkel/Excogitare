@@ -16,21 +16,27 @@ export type V3Provenance = { version: string; state: 'CURRENT' | 'STALE'; reques
 export type V3Result = { map: Civ5Map; provenance: V3Provenance };
 export type V3Control = { progress?: (progress: V3Progress) => void; isCancelled?: () => boolean };
 export function generateV3(input: unknown, seed?: string, control: V3Control = {}): V3Result {
-  const request = normalizeV3Request(input, seed), failedModels = new Set<MapPresetId>();
+  const request = normalizeV3Request(input, seed), triedModels = new Set<MapPresetId>();
   let plan = compileV3Plan(request);
   const candidates = plan.recipe.effort === 'EXHAUSTIVE' ? 6 : plan.recipe.effort === 'THOROUGH' ? 4 : 3;
   const failures: string[] = [];
   let best: V3Result | undefined;
   let bestPenalty = Infinity;
+  let changeModel = false;
   const notify = (phase: V3Phase, label: string, candidate: number) => { if (control.isCancelled?.()) throw new GenerationCancelledError(); control.progress?.({ phase, label, candidate, candidates }); };
   notify('PLAN', 'Planning the world', 1);
   for (let candidate = 1; candidate <= candidates; candidate++) {
     // A Standard request describes intent, so an incompatible foundation
     // can be replaced. Advanced keeps the exact engine the user chose.
-    if (candidate > 1 && request.mode === 'STANDARD' && !best && failures.length) {
-      failedModels.add(plan.recipe.mapType);
-      plan = compileV3Plan(request, failedModels);
+    if (changeModel && request.mode === 'STANDARD') {
+      triedModels.add(plan.recipe.mapType);
+      try { plan = compileV3Plan(request, triedModels); }
+      catch (error) {
+        if (best) return best;
+        throw error;
+      }
     }
+    changeModel = false;
     try {
       const candidateSeed = `${request.seed}:v3:geography:${candidate}`;
       const recipe = { ...plan.recipe, settings: { ...plan.recipe.settings, seed: candidateSeed } };
@@ -45,7 +51,7 @@ export function generateV3(input: unknown, seed?: string, control: V3Control = {
       const balanced = balanceV3Content(started, request, plan);
       notify('ASSESS', 'Checking the finished map', candidate);
       const assessment = assessV3Map(balanced.map, plan, balanced.changes);
-      if (!assessment.accepted) { failures.push(assessment.errors.join(' ')); continue; }
+      if (!assessment.accepted) { changeModel = true; failures.push(assessment.errors.join(' ')); continue; }
       const map = balanced.map, names = randomStream(request.seed, 'name');
       const prefix = choose(['Aster', 'Sable', 'Veyra', 'Harrow', 'Orin', 'Greywater', 'Namar', 'Eldren'], names);
       map.name = `${prefix} ${assessment.waterPercent > 65 ? 'Shores' : assessment.coldLandPercent > 45 ? 'Marches' : assessment.mountainPercent > 22 ? 'Highlands' : 'Reach'}`;
@@ -61,9 +67,16 @@ export function generateV3(input: unknown, seed?: string, control: V3Control = {
       const penalty = candidatePenalty(assessment, plan);
       if (penalty < bestPenalty) { best = result; bestPenalty = penalty; }
       const ready = request.mode === 'ADVANCED' || penalty <= 25;
-      if (ready && assessment.warnings.every(warning => warning === V3_DIMENSION_WARNING)) return best!;
+      if (ready && assessment.warnings.every(warning => warning === V3_DIMENSION_WARNING)) {
+        return request.mode === 'ADVANCED' ? result : best!;
+      }
+      // A second roll of a mainly connected model rarely creates a missing
+      // divide. Change the foundation, never cut a channel into the map.
+      changeModel = assessment.strategy.groups.length === 1 &&
+        ['BLOCS', 'FRONTIER', 'SCATTERED'].includes(plan.contact);
     } catch (error) {
       if (error instanceof GenerationCancelledError) throw error;
+      changeModel = true;
       failures.push(error instanceof Error ? error.message : 'Generation failed.');
     }
   }

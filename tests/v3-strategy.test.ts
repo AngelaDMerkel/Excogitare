@@ -187,3 +187,19 @@ test('An empty island can attract a late resource beyond a shared overland front
   assert.ok(coal.some(t => t.elevation === 0));
   assert.ok(coal.every(t => t.terrain === 2 && t.resourceAmount === 4));
 });
+
+test('Standard can change the foundation to realise a split while preserving the request', async () => {
+  const { generateV3 } = await import('../lib/v3/generate.ts');
+  const { normalizeV3Request } = await import('../lib/v3/request.ts');
+  const { compileV3Plan } = await import('../lib/v3/plan.ts');
+  const request = normalizeV3Request({ mode: 'STANDARD' }, 'field-check-2');
+  const initial = compileV3Plan(request);
+  const { provenance, map } = generateV3(request);
+  assert.equal(initial.contact, 'FRONTIER');
+  assert.ok(provenance.candidate > 1);
+  assert.notEqual(initial.recipe.mapType, provenance.plan.recipe.mapType);
+  assert.equal(map.recipe?.mapType, provenance.plan.recipe.mapType);
+  assert.deepEqual(provenance.request, request);
+  assert.deepEqual(provenance.assessment.strategy.groups, [3, 1]);
+  assert.equal(provenance.assessment.coastlines.accepted, true);
+});
