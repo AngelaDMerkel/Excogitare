@@ -5,12 +5,28 @@ import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
 import { parseCiv5Map } from '../lib/civ5-map.ts';
 import { routeControl } from '../lib/v3/openings.ts';
+import { generateV3 } from '../lib/v3/generate.ts';
+import { generationInputHash } from '../lib/generation-pass-graph.ts';
 import { createScenarioMap } from '../tests/scenario-fixture.ts';
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL });
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
 const errors = [];
 page.on('pageerror', e => errors.push(e.message));
+page.on('requestfailed', req => {
+  if (['script', 'stylesheet'].includes(req.resourceType())) errors.push(req.url() + ' failed');
+});
+// Browser engines can use different sorting algorithms. Compare the actual
+// worker tiles and start records against the CLI, including native content.
+const verifyReplay = async () => {
+  const { request, candidate, tiles, starts } = await page.evaluate(() => ({
+    request: current.v3.request, candidate: current.v3.candidate, tiles: current.map.tiles, starts: current.map.startLocations,
+  }));
+  const replay = generateV3(request);
+  assert.equal(candidate, replay.provenance.candidate, request.seed);
+  assert.equal(generationInputHash(tiles), generationInputHash(replay.map.tiles), request.seed);
+  assert.deepEqual(starts, replay.map.startLocations, request.seed);
+};
 const wait = () => page.waitForFunction(() => document.body.getAttribute('aria-busy') === 'false');
 const click = selector => page.locator(selector).click();
 const choose = async (key, value) => {
@@ -61,6 +77,7 @@ try {
   const coast = await page.evaluate(() => current.v3.assessment.coastlines);
   assert.ok(coast.accepted && coast.components.some(c => c.kind === 'land' && c.boundary));
   assert.ok(coast.components.filter(c => c.kind === 'water' && !c.boundary && c.tiles > 800).length >= 2);
+  await verifyReplay();
   await screenshot('aster-shores');
   assert.match(await page.locator('#generation-summary').textContent(), /planned start/i);
   await page.reload({ waitUntil: 'networkidle' });
@@ -119,6 +136,7 @@ try {
     else presets.add(state.preset);
     assert.equal(map.startLocations.length, 0);
     assert.equal(await height(), initial);
+    await verifyReplay();
     console.log(sample, map.description);
     await screenshot(sample);
   }
@@ -199,6 +217,7 @@ try {
   await wait();
   assert.equal(await page.evaluate(() => current.v3.request.mode), 'ADVANCED');
   assert.equal(await page.evaluate(() => current.v3.plan.recipe.mapType), 'DYNAMIC_EARTH');
+  await verifyReplay();
   const advanced = await download();
   await click('#surprise');
   await wait();

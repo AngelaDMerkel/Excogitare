@@ -2226,7 +2226,7 @@ function edgeKey(one: number, two: number) {
   return one < two ? `${one}:${two}` : `${two}:${one}`;
 }
 
-function selectMountainEdges(edges: PolygonEdge[], desired: number, coastalPercent: number, fantasticality: MapGenerationOptions["fantasticality"], rangeLength: number, random: () => number, seed: number) {
+function selectMountainEdges(edges: PolygonEdge[], desired: number, coastalPercent: number, fantasticality: MapGenerationOptions["fantasticality"], rangeLength: number, random: () => number, seed: number, stable: boolean) {
   const selected = new Set<string>();
   const selectedSide = new Map<string, number>();
   const unused = [...edges];
@@ -2260,8 +2260,17 @@ function selectMountainEdges(edges: PolygonEdge[], desired: number, coastalPerce
         return (oneRange === undefined || oneRange === ranges) && (twoRange === undefined || twoRange === ranges);
       });
       if (!connected.length) break;
-      connected.sort((one, two) => two.contrast + random() * 0.2 - one.contrast - random() * 0.2);
-      current = connected[0];
+      if (stable) {
+        // One draw per eligible continuation, independent of sort order.
+        let highest = -Infinity;
+        for (const edge of connected) {
+          const score = edge.contrast + random() * 0.2;
+          if (score > highest) { current = edge; highest = score; }
+        }
+      } else {
+        connected.sort((one, two) => two.contrast + random() * 0.2 - one.contrast - random() * 0.2);
+        current = connected[0];
+      }
       const index = unused.indexOf(current);
       if (index >= 0) unused.splice(index, 1);
     }
@@ -2923,7 +2932,7 @@ export function generateEccentricGeography(
   // Pass 6: non-self-intersecting ranges follow one side of coastal arcs and
   // the borders between dissonant regional palettes.
   const desiredRangeEdges = Math.max(1, Math.round(edges.length * clamp(options.mountainPercent / 100, 0, 0.38) * (options.fantasticality === "UNBOUND" ? 2.15 : 1.72) * character.eccentric.rangeLength));
-  const mountainSelection = selectMountainEdges(edges, desiredRangeEdges, options.coastalRangePercent, options.fantasticality, character.eccentric.rangeLength, random, seed + 809);
+  const mountainSelection = selectMountainEdges(edges, desiredRangeEdges, options.coastalRangePercent, options.fantasticality, character.eccentric.rangeLength, random, seed + 809, graphPlan?.coordinateSpace === "HEX");
   const mountainCore = new Uint8Array(area);
   const boundaryDistance = new Uint8Array(area);
   for (let index = 0; index < area; index += 1) {

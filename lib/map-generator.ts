@@ -3126,6 +3126,19 @@ function coordinatesWithinRadius(x: number, y: number, radius: number, width: nu
   return result;
 }
 
+// A random sort comparator consumes a different number of draws depending
+// on the JS runtime. Keep the old ordering for legacy recipes only. V3 uses
+// Fisher-Yates so subsequent draws (including drainage) also replay.
+function shuffledTiles(values: number[], random: () => number, stable: boolean) {
+  const result = [...values];
+  if (!stable) return result.sort(() => random() - 0.5);
+  for (let end = result.length - 1; end > 0; end--) {
+    const pick = Math.floor(random() * (end + 1));
+    [result[end], result[pick]] = [result[pick], result[end]];
+  }
+  return result;
+}
+
 function applyResourceRules(
   tiles: Civ5Tile[],
   starts: Civ5StartLocation[],
@@ -3136,6 +3149,7 @@ function applyResourceRules(
   random: () => number,
   contestedIndices: number[] = [],
   safeIndices: number[] = [],
+  stable = false,
 ) {
   const abundance = { SCARCE: 0.65, STANDARD: 1, ABUNDANT: 1.55 } as const;
   const placementMap = { terrains: TERRAINS, resources: RESOURCES };
@@ -3143,10 +3157,9 @@ function applyResourceRules(
   const safeSet = new Set(safeIndices);
   const ordinaryLandCandidates = landCandidates.filter((index) => !safeSet.has(index));
   const waterCandidates = tiles.flatMap((tile, index) => tile.terrain < 2 ? [index] : []);
-  const shuffle = (values: number[]) => values.sort(() => random() - 0.5);
   const place = (candidates: number[], resourceIndices: number[], count: number, selector?: (index: number, placement: number) => number) => {
     let placed = 0;
-    for (const index of shuffle([...candidates])) {
+    for (const index of shuffledTiles(candidates, random, stable)) {
       if (placed >= count) break;
       const tile = tiles[index];
       if (tile.resource !== 255 || tile.wonder !== 255 || tile.improvement) continue;
@@ -3428,6 +3441,7 @@ function placeWondersAndSites(
   options: MapGenerationOptions,
   random: () => number,
   blockedTiles = new Set<number>(),
+  stable = false,
 ) {
   const startPoints = starts.map((start) => [start.x, start.y] as [number, number]);
   const selectedWonders: Array<[number, number]> = [];
@@ -3436,7 +3450,7 @@ function placeWondersAndSites(
   const wonderCount = Math.max(0, Math.min(WONDERS.length, Math.round(options.wonderCount)));
   for (let wonderIndex = 0; wonderIndex < wonderCount; wonderIndex += 1) {
     const waterWonder = WONDERS[wonderIndex].includes("KRAKATOA") || WONDERS[wonderIndex].includes("BARRIER_REEF");
-    const candidates = [...(waterWonder ? waterCandidates : landCandidates)].sort(() => random() - 0.5);
+    const candidates = shuffledTiles(waterWonder ? waterCandidates : landCandidates, random, stable);
     const index = candidates.find((candidate) => {
       const tile = tiles[candidate];
       if (tile.wonder !== 255 || tile.improvement) return false;
@@ -3457,7 +3471,7 @@ function placeWondersAndSites(
   const placeSites = (kind: Civ5Tile["improvement"], setting: SiteAbundance, startDistance: number) => {
     const desired = Math.round(tiles.length * siteDensity[setting]);
     const selected: Array<[number, number]> = [];
-    for (const index of [...landCandidates].sort(() => random() - 0.5)) {
+    for (const index of shuffledTiles(landCandidates, random, stable)) {
       if (selected.length >= desired) break;
       const tile = tiles[index];
       if (tile.wonder !== 255 || tile.improvement) continue;
@@ -3511,12 +3525,13 @@ function applyDoomsdayTheme(
   height: number,
   wraps: boolean,
   random: () => number,
+  stable = false,
 ) {
   const startPoints = starts.filter((start) => !start.cityState).map((start) => [start.x, start.y] as [number, number]);
   const candidates = tiles.flatMap((tile, index) => tile.terrain >= 2 && tile.elevation < 2 && tile.wonder === 255 && tile.resource === 255 && !tile.improvement ? [index] : []);
   const desiredRuins = Math.max(2, Math.min(10, Math.round(candidates.length * 0.0016)));
   const ruins: number[] = [];
-  for (const index of [...candidates].sort(() => random() - 0.5)) {
+  for (const index of shuffledTiles(candidates, random, stable)) {
     if (ruins.length >= desiredRuins) break;
     const point: [number, number] = [index % width, Math.floor(index / width)];
     if (startPoints.some((start) => hexDistance(point, start, width, wraps) < 5)) continue;
@@ -3555,7 +3570,7 @@ function applyDoomsdayTheme(
       const point: [number, number] = [index % width, Math.floor(index / width)];
       return startPoints.some((start) => hexDistance(point, start, width, wraps) < 3) ? [] : [index];
     });
-    for (const index of falloutCandidates.sort(() => random() - 0.5)) {
+    for (const index of shuffledTiles(falloutCandidates, random, stable)) {
       if (falloutCount >= desiredFallout) break;
       tiles[index].feature = falloutFeature;
       falloutCount += 1;
@@ -3620,7 +3635,7 @@ export function regenerateMapRivers(map: Civ5Map, options: MapGenerationOptions,
   return map.structure ? { ...regenerated, structure: markGenerationStructureStale(attachRiverSystems(regenerated, map.structure), "Hydrology was selectively regenerated.", ["HYDROLOGY"]) } : regenerated;
 }
 
-export function regenerateMapContent(map: Civ5Map, options: MapGenerationOptions, variation = 1) {
+export function regenerateMapContent(map: Civ5Map, options: MapGenerationOptions, variation = 1, stable = false) {
   const resolved = { ...DEFAULT_GENERATION_OPTIONS, ...options };
   const random = randomFactory(seedHash(`${resolved.seed}:content-pass:${variation}:${map.width}x${map.height}`));
   const tiles = map.tiles.map((tile) => ({
@@ -3632,9 +3647,9 @@ export function regenerateMapContent(map: Civ5Map, options: MapGenerationOptions
     route: undefined,
   }));
   const draft = { ...map, tiles, generation: { ...resolved, dominantTerrains: [...resolved.dominantTerrains] }, recipe: generationRecipeFromOptions(resolved), structure: markGenerationStructureStale(map.structure, "Resources, wonders, and sites were selectively regenerated.", ["CONTENT"]) };
-  applyResourceRules(tiles, draft.startLocations, map.width, map.height, map.wraps, resolved, random);
-  placeWondersAndSites(tiles, draft.startLocations, map.width, map.height, map.wraps, resolved, random);
-  if (resolved.modifier === "DOOMSDAY") applyDoomsdayTheme(tiles, draft.startLocations, map.width, map.height, map.wraps, random);
+  applyResourceRules(tiles, draft.startLocations, map.width, map.height, map.wraps, resolved, random, [], [], stable);
+  placeWondersAndSites(tiles, draft.startLocations, map.width, map.height, map.wraps, resolved, random, undefined, stable);
+  if (resolved.modifier === "DOOMSDAY") applyDoomsdayTheme(tiles, draft.startLocations, map.width, map.height, map.wraps, random, stable);
   return enforceGeneratedPlacementLegality(draft);
 }
 
@@ -4059,8 +4074,8 @@ function generateMapInternal(options: MapGenerationOptions, onProgress?: (stage:
     const safeTiles = geography.structure.objects
       .filter((object) => object.kind === "STRATEGIC_REGION" && object.attributes?.role === "SAFE")
       .flatMap((object) => object.tileIndices);
-    applyResourceRules(tiles, startLocations, width, height, wraps, resolved, random, contestedTiles, safeTiles);
-    placeWondersAndSites(tiles, startLocations, width, height, wraps, resolved, random, reservedContentSites);
+    applyResourceRules(tiles, startLocations, width, height, wraps, resolved, random, contestedTiles, safeTiles, Boolean(space));
+    placeWondersAndSites(tiles, startLocations, width, height, wraps, resolved, random, reservedContentSites, Boolean(space));
     applyNarrativeContent(tiles, [...RESOURCES], narrativeSkeleton, width, height, wraps, effectiveNarrativeContract, geography.structure);
     if (resolved.engine === "PHYSICAL" && resolved.preset === "ICEHOUSE_EARTH") {
       const reservations = reserveIcehouseCriticalValue(tiles, startLocations, geography.structure, width, height, wraps);
@@ -4071,7 +4086,7 @@ function generateMapInternal(options: MapGenerationOptions, onProgress?: (stage:
     }
     balanceEquivalentPolisStarts(tiles, startLocations, width, height, wraps, resolved);
     if (narrativeProgram.generative?.content.pattern === "CONTESTED_CENTRE") enforceContestedCentreValue(tiles, startLocations, geography.structure, width, height, wraps, effectiveNarrativeContract);
-    if (resolved.modifier === "DOOMSDAY") applyDoomsdayTheme(tiles, startLocations, width, height, wraps, random);
+    if (resolved.modifier === "DOOMSDAY") applyDoomsdayTheme(tiles, startLocations, width, height, wraps, random, Boolean(space));
     applyNarrativeBrutalFrontierContent(
       tiles,
       [...FEATURES],
@@ -8189,8 +8204,8 @@ function generateMapInternal(options: MapGenerationOptions, onProgress?: (stage:
   const cityStates = placeCityStateLocations(tiles, width, height, cityStateCount, actualPlayerCount, wraps, majorStarts, random, resolved.cityStateMinSpacing, resolved.cityStateDistribution, resolved.cityStateCoastalPreference);
   const startLocations = [...majorStarts, ...cityStates];
   onProgress?.("Placing resources and wonders");
-  applyResourceRules(tiles, startLocations, width, height, wraps, resolved, random);
-  placeWondersAndSites(tiles, startLocations, width, height, wraps, resolved, random);
+  applyResourceRules(tiles, startLocations, width, height, wraps, resolved, random, [], [], Boolean(space));
+  placeWondersAndSites(tiles, startLocations, width, height, wraps, resolved, random, undefined, Boolean(space));
   applyNarrativeContent(tiles, [...RESOURCES], narrativeSkeleton, width, height, wraps, effectiveNarrativeContract, narrativeStructure);
   applyNarrativeRiverValleyContent(tiles, [...RESOURCES], startLocations, width, height, wraps, effectiveNarrativeContract);
   balanceEquivalentPolisStarts(tiles, startLocations, width, height, wraps, resolved);
@@ -8199,7 +8214,7 @@ function generateMapInternal(options: MapGenerationOptions, onProgress?: (stage:
     if (object.attributes?.effect !== "BARREN") continue;
     for (const index of object.tileIndices) tiles[index] = { ...tiles[index], feature: 255, resource: 255, resourceAmount: 0, wonder: 255 };
   }
-  if (resolved.modifier === "DOOMSDAY") applyDoomsdayTheme(tiles, startLocations, width, height, wraps, random);
+  if (resolved.modifier === "DOOMSDAY") applyDoomsdayTheme(tiles, startLocations, width, height, wraps, random, Boolean(space));
   if (fieldPlan?.grammarFamily === "FIELD_PATCHWORK_PROVINCES") {
     const provinces = new Map(nativeFieldObjects.filter((object) => object.attributes?.role === "PATCHWORK_PROVINCE")
       .map((object) => [object.id.replace(/^narrative-/, ""), object]));

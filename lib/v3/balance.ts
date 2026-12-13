@@ -164,7 +164,7 @@ export function balanceV3Content(source: Civ5Map, request: V3Request, plan: V3Pl
     const changedTiles = map.tiles.filter((t, i) => t.resource !== source.tiles[i].resource || t.wonder !== source.tiles[i].wonder).length;
     return { map, changes: { changedTiles, normalizedTiles: 0, frontierPlacements: 0, normalized: false, targets: {} } };
   }
-  const options = generationOptionsFromRecipe(plan.recipe), map = regenerateMapContent(source, options, 1);
+  const options = generationOptionsFromRecipe(plan.recipe), map = regenerateMapContent(source, options, 1, true);
   for (const object of source.structure?.objects ?? []) if (object.attributes?.role === 'CANAL_ISTHMUS') {
     for (const i of object.tileIndices) { map.tiles[i].wonder = 255; map.tiles[i].improvement = undefined; }
   }
