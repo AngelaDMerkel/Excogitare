@@ -17,19 +17,19 @@ test('Classic is the default, all modes reject unknown styles and World characte
   assert.equal(request.options.style, 'FANTASTICAL');
 });
 
-test('Random selects all three revisions reproducibly without changing Randomise parameters', () => {
+test('Random selects either revision reproducibly without changing Randomise parameters', () => {
   const seen = new Set<string>();
   for (let i = 0; i < 40; i++) {
     const seed = 'style-' + i;
     const random = normalizeV3Request({ mode: 'RANDOMISE', generationStyle: 'RANDOM' }, seed);
     seen.add(random.generationStyle);
-    for (const generationStyle of ['CLASSIC', 'STRATEGIC', 'INSANITY']) {
+    for (const generationStyle of ['CLASSIC', 'STRATEGIC']) {
       const explicit = normalizeV3Request({ mode: 'RANDOMISE', generationStyle }, seed);
       assert.deepEqual(explicit, { ...random, generationStyle });
     }
     assert.equal(normalizeV3Request({ mode: 'ADVANCED', generationStyle: 'RANDOM', options: { seed } }).generationStyle, random.generationStyle);
   }
-  assert.deepEqual(seen, new Set(['CLASSIC', 'STRATEGIC', 'INSANITY']));
+  assert.deepEqual(seen, new Set(['CLASSIC', 'STRATEGIC']));
 });
 
 test('The same settings retain distinct Classic and Strategic plans, maps and replayable requests', () => {

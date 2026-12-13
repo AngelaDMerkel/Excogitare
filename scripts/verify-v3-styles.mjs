@@ -1,6 +1,5 @@
 // Run against a built V3 preview with an optional screenshot directory.
 import assert from 'node:assert/strict';
-import { GENERATOR_VERSIONS } from '../lib/v3/generate.ts';
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL });
@@ -34,9 +33,9 @@ async function roll(seed, action, expected) {
   const [id, style, version] = await active();
   assert.notEqual(id, before[0], await page.locator('#toast').textContent());
   assert.equal(style, expected);
-  assert.equal(version, GENERATOR_VERSIONS[style]);
+  assert.equal(version, style === 'CLASSIC' ? '5' : '6');
   assert.equal(await page.evaluate(() => current.v3.request.seed), seed);
-  assert.match(await page.locator('#generation-summary').textContent(), new RegExp('^'+style+' ·','i'));
+  assert.match(await page.locator('#generation-summary').textContent(), style === 'CLASSIC' ? /Classic ·/ : /Strategic ·/);
 }
 try {
   await page.goto(process.argv[2] || 'http://127.0.0.1:3036/', { waitUntil: 'networkidle' });
@@ -55,7 +54,7 @@ try {
     await click('#menu-generation-style');
     const menu = await page.locator('#setting-options').boundingBox();
     assert.ok(Math.abs(menu.x - trigger.x) < 1 && Math.abs(menu.y - trigger.y - trigger.height - 6) < 1);
-    assert.deepEqual(await page.locator('#setting-options [role=option]').allTextContents(), ['Classic','Strategic','Insanity','Random']);
+    assert.deepEqual(await page.locator('#setting-options [role=option]').allTextContents(), ['Classic','Strategic','Random']);
     await page.keyboard.press('Escape');
     await click('#advanced-options > summary');
     await settle();
@@ -90,41 +89,9 @@ try {
   assert.equal(await preference(), 'STRATEGIC');
   assert.deepEqual(await active(), first);
   await roll('field-check-2', '#surprise', 'STRATEGIC');
-  await choose('INSANITY');
-  const readLandscape = () => page.evaluate(() => ['water','mountains','climate'].map(key => document.getElementById('standard-'+key).value));
-  assert.deepEqual(await readLandscape(), ['SURPRISE','SURPRISE','SURPRISE']);
-  await roll('insanity-5', 'g', 'INSANITY');
-  assert.deepEqual(await readLandscape(), ['SURPRISE','SURPRISE','SURPRISE']);
-  assert.match(await page.locator('#generation-summary').textContent(), /Volcanic islands.*Water vast oceans/);
-  if (process.argv[3]) {
-    await page.mouse.move(4,4);
-    await page.locator('#toast').waitFor({ state:'hidden' });
-    await page.screenshot({ path: process.argv[3] + '/insanity.jpg', quality: 92 });
-  }
-  await click('#menu-standard-water');
-  await click('#setting-options [data-value=LOW]');
-  await choose('CLASSIC');
-  assert.deepEqual(await readLandscape(), ['MODERATE','MODERATE','TEMPERATE']);
-  await choose('INSANITY');
-  assert.deepEqual(await readLandscape(), ['LOW','SURPRISE','SURPRISE']);
-  await roll('insanity-3', '#surprise', 'INSANITY');
-  assert.equal(await page.evaluate(() => current.v3.request.parameters.water),'LOW');
-  await page.reload({ waitUntil:'networkidle' });
-  await ready();
-  assert.equal(await preference(), 'INSANITY');
-  await choose('STRATEGIC');
-  await click('.prototype-info summary');
-  await click('#use-map-settings');
-  assert.equal(await preference(), 'INSANITY');
-  assert.deepEqual(await readLandscape(), ['LOW','SURPRISE','SURPRISE']);
-  await click('.prototype-info summary');
-  await click('#undo-map-settings');
-  assert.equal(await preference(), 'STRATEGIC');
-  assert.deepEqual(await readLandscape(), ['MODERATE','MODERATE','TEMPERATE']);
   await choose('RANDOM');
-  await roll('comparison-1', '#surprise', 'INSANITY');
-  await roll('comparison-0', '#surprise', 'CLASSIC');
-  await roll('v3-random-11', 'r', 'STRATEGIC');
+  await roll('comparison-11', '#surprise', 'CLASSIC');
+  await roll('v3-random-9', 'r', 'STRATEGIC');
   assert.equal(await preference(), 'RANDOM');
   assert.deepEqual(await frame(), initial);
   await page.locator('.world-card').nth(1).click();

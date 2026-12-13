@@ -1,4 +1,3 @@
-import { insanityLandscape, landscapeKeys, type LandscapeKey } from './insanity-plan.ts';
 import { V3_MAP_SIZES, V3_MAP_GEOMETRIES, V3_RANDOM_SIZES, V3_RANDOM_GEOMETRIES } from './dimensions.ts';
 import { DEFAULT_GENERATION_OPTIONS, MAP_PRESETS, type MapGenerationOptions } from '../map-generator.ts';
 import { generationRecipeFromOptions, type GenerationRecipe } from '../generation-recipe.ts';
@@ -16,10 +15,10 @@ export const STANDARD_CHOICES = {
 } as const;
 export type StandardParameters = { [K in keyof typeof STANDARD_CHOICES]: (typeof STANDARD_CHOICES)[K][number] };
 export const STANDARD_DEFAULTS: StandardParameters = { players: 4, size: 'STANDARD', geometry: 'STANDARD', mobility: 'MODERATE', isolation: 'MODERATE', water: 'MODERATE', mountains: 'MODERATE', challenge: 'MODERATE', regionalVariety: 'VARIED', competition: 'MODERATE', climate: 'TEMPERATE', openings: 'BALANCED' };
-export const GENERATOR_VERSIONS = { CLASSIC: '5', STRATEGIC: '6', INSANITY: '7' } as const;
+export const GENERATOR_VERSIONS = { CLASSIC: '5', STRATEGIC: '6' } as const;
 export type GenerationStyle = keyof typeof GENERATOR_VERSIONS;
 export type V3Request = { seed: string; generationStyle: GenerationStyle } & (
-  | { mode: 'STANDARD'; parameters: StandardParameters; surprise?: LandscapeKey[] }
+  | { mode: 'STANDARD'; parameters: StandardParameters }
   | { mode: 'ADVANCED'; options: Partial<MapGenerationOptions>; recipe: Partial<Pick<GenerationRecipe, 'scale' | 'archetype' | 'archetypeIntensity' | 'effort'>> }
 );
 
@@ -27,8 +26,8 @@ export type V3Request = { seed: string; generationStyle: GenerationStyle } & (
 // snapshot and all candidate retries use its concrete generator.
 function resolveStyle(value: unknown, seed: string): GenerationStyle {
   if (value === undefined) return 'CLASSIC';
-  if (typeof value === 'string' && Object.hasOwn(GENERATOR_VERSIONS, value)) return value as GenerationStyle;
-  if (value === 'RANDOM') return choose(Object.keys(GENERATOR_VERSIONS) as GenerationStyle[], randomStream(seed, 'generation-style'));
+  if (value === 'CLASSIC' || value === 'STRATEGIC') return value;
+  if (value === 'RANDOM') return randomStream(seed, 'generation-style')() < .5 ? 'CLASSIC' : 'STRATEGIC';
   throw new Error('Unsupported generation style.');
 }
 export function randomStream(seed: string, stage: string) {
@@ -65,23 +64,9 @@ export function normalizeV3Request(input: unknown, suppliedSeed?: string): V3Req
     return { mode: 'STANDARD', seed, generationStyle, parameters };
   }
   if (raw.mode === 'STANDARD') {
-    const supplied = object(raw.parameters ?? {});
-    const values = { ...STANDARD_DEFAULTS, ...supplied };
-    const surprise: LandscapeKey[] = [];
-    if (raw.surprise !== undefined && (generationStyle !== 'INSANITY' || !Array.isArray(raw.surprise) ||
-        raw.surprise.some(key => !landscapeKeys.includes(key)))) throw new Error('Unsupported Surprise setting.');
-    if (generationStyle === 'INSANITY') {
-      const { settings } = insanityLandscape(seed);
-      for (const key of landscapeKeys) {
-        if (supplied[key] === 'SURPRISE' || !Object.hasOwn(supplied, key) ||
-            (Array.isArray(raw.surprise) && raw.surprise.includes(key))) {
-          surprise.push(key);
-          Object.assign(values, { [key]: settings[key] });
-        }
-      }
-    }
+    const values = { ...STANDARD_DEFAULTS, ...object(raw.parameters ?? {}) };
     for (const [key, value] of Object.entries(values)) if (!(STANDARD_CHOICES[key as keyof StandardParameters] as readonly unknown[] | undefined)?.includes(value)) throw new Error(`Unsupported Standard ${key}: ${String(value)}.`);
-    return { mode: 'STANDARD', seed, generationStyle, parameters: values as StandardParameters, ...(surprise.length ? { surprise } : {}) };
+    return { mode: 'STANDARD', seed, generationStyle, parameters: values as StandardParameters };
   }
   if (raw.mode !== 'ADVANCED') throw new Error('Choose Standard or Advanced generation.');
   const options = object(raw.options ?? {}), recipe = object(raw.recipe ?? {});

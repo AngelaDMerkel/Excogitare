@@ -33,7 +33,6 @@ Runtime code changes also require the Alpine image/container check when the loca
 
 | Feature | Status | Approved scope | Open work |
 |---|---|---|---|
-| [V3 Insanity](features/v3-insanity.md) | In progress | A third seeded generation style with extreme landforms, climates and optional landscape settings. | Check seed replay, real maps, controls, history, compatibility, builds and guide. |
 | [V3 generation styles](features/v3-generation-styles.md) | Verified | Classic, Strategic and Random in Generate, remembered locally and recorded with each map. | 34 Node and 18 Chrome comparisons matched the originals. 374 tests, 109 audit cases per style, browser checks, production, Pages and Alpine passed. Classic replay depends on the runtime. |
 | [V3 strategic geography](features/v3-strategic-geography.md) | Verified | Connected regions, varied contact and expansion, valuable destinations, terrain-aware deposits and final-map assessment. | 180 matched pairs, 109 audit cases, 371 tests, Chrome replay and editing, production, Pages and Alpine passed. Seven of 150 Balanced maps still had at least a twofold expansion gap. Civ V playtesting remains external. |
 | [V3 natural geography](features/v3-natural-geography.md) | Verified | Terrain-driven basins and crossings, checks for both shores, comparison of all native models. | Three original Aster Shores candidates, 66 catalogue pairs, 40 Crossroads stress cases, 109 audit cases, Chrome, 361 tests, 24 rendered checks, production, Pages and Alpine passed. Visual and gameplay limits are recorded. |

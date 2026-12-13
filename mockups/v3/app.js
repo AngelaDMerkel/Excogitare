@@ -191,7 +191,7 @@ function settingsSource(){
   if(!request)return null;
   // Histories written before the selector used the generator revision alone.
   if(request.generationStyle!==undefined)return request;
-  return {...request,generationStyle:current.v3?.version==='7'?'INSANITY':current.v3?.version==='6'?'STRATEGIC':'CLASSIC'};
+  return {...request,generationStyle:current.v3?.version==='6'?'STRATEGIC':'CLASSIC'};
 }
 function syncSettingsReuse(){const use=$('use-map-settings'),undo=$('undo-map-settings');if(!use||!undo)return;use.hidden=!settingsSource();use.disabled=historyBusy||generationPending||!!preview;use.title=current.v3?.state==='STALE'?'Load source generation controls; Refine edits are not included.':'Load this map’s controls for a new roll with a fresh seed.';undo.hidden=!previousSettings;undo.disabled=historyBusy||generationPending||!!preview;}
 if($('use-map-settings'))$('use-map-settings').onclick=()=>{if(guardPreview())return;try{previousSettings=window.V3GenerationControls.reuse(settingsSource());reusedSettingsValues=new Map([...$('generate-panel').querySelectorAll('select,input')].map(input=>[input.id,input.value]));setMode('generate');syncSettingsReuse();document.querySelector('.prototype-info').open=false;toast('Source settings loaded. Generate makes a fresh roll.');}catch(error){toast(error.message);}};
@@ -206,12 +206,10 @@ function updateGenerationSummary(){
     info.textContent=current.source==='imported'?'Imported map. Tile checks and corrections run locally.':'Example map. Generate creates a new world locally.';
     return;
   }
-  const request=settingsSource();
-  const label=Array.from($('generation-style').options).find(o=>o.value===request.generationStyle)?.textContent||'Unknown style';
+  const style=settingsSource().generationStyle;
+  const label=style==='CLASSIC'?'Classic':style==='STRATEGIC'?'Strategic':'Unknown style';
   const parts=[label+' · '+v.plan.premise+'.','Seed '+v.request.seed+'.'];
-  const landscape=window.V3GenerationControls.landscapeSummary(request);
-  if(landscape)parts.push(landscape+'.');
-  if(!['5','6','7'].includes(v.version))parts.push('Created with an earlier generator.');
+  if(!['5','6'].includes(v.version))parts.push('Created with an earlier generator.');
   if(v.state==='STALE')parts.push('Edited since generation. The original balance assessment is out of date.');
   else {
     const {strategy,starts,warnings,geography}=v.assessment;
