@@ -144,6 +144,29 @@
   function updateMapTypes(){const input=$('advanced-preset');input.replaceChildren(option(automaticValue,'Automatic'));for(const engine of ['EXCOGITARE','ECCENTRIC','PHYSICAL','POLIS']){if(advanced.engine&&engine!==advanced.engine)continue;const group=document.createElement('optgroup');group.label={EXCOGITARE:'Excogitare',ECCENTRIC:'Eccentric',PHYSICAL:'Physical',POLIS:'Polis'}[engine];group.append(...catalogue.presets.filter(p=>p.engine===engine).map(p=>option(p.id,p.label)));input.append(group);}input.value=advanced.preset||automaticValue;}
   const engineGroup=document.createElement('details');engineGroup.id='legacy-engine-group';engineGroup.className='legacy-group';engineGroup.name='v3-legacy-options';
   function renderEngineFields(){const fields=engineFields[advanced.engine]||[];engineGroup.hidden=!fields.length;const summary=document.createElement('summary');summary.textContent=`${{ECCENTRIC:'Eccentric',PHYSICAL:'Physical',POLIS:'Polis'}[advanced.engine]||'Engine'} settings`;const mark=document.createElement('span');mark.className='disclosure-mark';mark.textContent='⌄';mark.setAttribute('aria-hidden','true');summary.append(mark);const body=document.createElement('div');body.className='legacy-fields';body.append(...fields.map(def=>field(def)));engineGroup.replaceChildren(summary,body);}
+  // One preference for both editors, separate from Advanced's World character.
+  const preferenceKey='excogitare.v3.generationStyle';
+  const styleField=field(select('generationStyle','Generation style','CLASSIC|Classic;STRATEGIC|Strategic;RANDOM|Random','CLASSIC'),true);
+  const style=styleField.querySelector('select');
+  style.id='generation-style';
+  const preference=document.createElement('div');
+  preference.id='generation-preference';
+  preference.className='standard-fields';
+  preference.append(styleField);
+  $('standard-generation').before(preference);
+  const supportsStyle=value=>Array.from(style.options).some(option=>option.value===value);
+  try{
+    const saved=localStorage.getItem(preferenceKey);
+    if(supportsStyle(saved))style.value=saved;
+  }catch{ /* Storage may be blocked. Keep the in-memory choice. */ }
+  function rememberStyle(value){
+    style.value=value;
+    try{localStorage.setItem(preferenceKey,value);}catch{ /* Session only. */ }
+  }
+  style.addEventListener('change',()=>rememberStyle(style.value));
+  function randomise(fullSizeRange=false){
+    return {mode:'RANDOMISE',generationStyle:style.value,fullSizeRange};
+  }
   $('standard-generation').append(...standard.map(def=>field(def,true)));
   const root=$('advanced-generation');
   groups.forEach(([title,fields],i)=>{root.append(group(title,fields,i===0));if(i===0)root.append(engineGroup);});
@@ -152,11 +175,11 @@
   function syncEditor(){const expanded=$('advanced-options').open;$('standard-generation').hidden=expanded;$('standard-generation').inert=expanded;$('standard-generation').setAttribute('aria-hidden',String(expanded));document.dispatchEvent(new Event('v3:controls-change'));const scroll=$('generate-panel').closest('.panel-scroll');if(scroll)scroll.scrollTop=0;}
   $('advanced-options').addEventListener('toggle',syncEditor);
   function read(){
-    if(!$('advanced-options').open){const parameters=Object.fromEntries(standard.map(def=>[def.key,$(`standard-${def.key}`).value]));parameters.players=Number(parameters.players);return {mode:'STANDARD',parameters};}
+    if(!$('advanced-options').open){const parameters=Object.fromEntries(standard.map(def=>[def.key,$(`standard-${def.key}`).value]));parameters.players=Number(parameters.players);return {mode:'STANDARD',generationStyle:style.value,parameters};}
     // Commit numeric/text fields from their visible values before snapshotting.
     // This also covers Enter submission and assistive input that has not blurred.
     for(const input of root.querySelectorAll('input'))input.dispatchEvent(new Event('change',{bubbles:true}));
-    const options=activeOverrides(),recipe={};for(const key of ['scale','archetype','archetypeIntensity','effort'])if(Object.hasOwn(options,key)){recipe[key]=options[key];delete options[key];}if(Object.hasOwn(options,'teamSize'))options.teamSize=Number(options.teamSize);return {mode:'ADVANCED',options,recipe,catalogueSource:catalogue.source};
+    const options=activeOverrides(),recipe={};for(const key of ['scale','archetype','archetypeIntensity','effort'])if(Object.hasOwn(options,key)){recipe[key]=options[key];delete options[key];}if(Object.hasOwn(options,'teamSize'))options.teamSize=Number(options.teamSize);return {mode:'ADVANCED',generationStyle:style.value,options,recipe,catalogueSource:catalogue.source};
   }
 
   function applyStandard(parameters){
@@ -186,7 +209,7 @@
   }
   function captureDrafts(){
     for(const input of root.querySelectorAll('input'))input.dispatchEvent(new Event('change',{bubbles:true}));
-    return {parameters:Object.fromEntries(standard.map(def=>[def.key,$(`standard-${def.key}`).value])),advanced:{...advanced},presets:{...presetByEngine},expanded:$('advanced-options').open};
+    return {generationStyle:style.value,parameters:Object.fromEntries(standard.map(def=>[def.key,$(`standard-${def.key}`).value])),advanced:{...advanced},presets:{...presetByEngine},expanded:$('advanced-options').open};
   }
   function reflectAdvanced(){
     updateMapTypes();renderEngineFields();
@@ -194,16 +217,20 @@
     updateStatus();
   }
   function restoreDrafts(saved){
+    rememberStyle(saved.generationStyle);
     for(const key of Object.keys(advanced))delete advanced[key];Object.assign(advanced,saved.advanced);
     for(const key of Object.keys(presetByEngine))delete presetByEngine[key];Object.assign(presetByEngine,saved.presets);
     for(const def of standard)$(`standard-${def.key}`).value=saved.parameters[def.key];
     reflectAdvanced();$('advanced-options').open=saved.expanded;syncEditor();
   }
   function reuse(request){
-    const source=snapshotSettings(request),previous=captureDrafts();
+    const source=snapshotSettings(request);
+    if(!supportsStyle(request.generationStyle))throw new Error('This snapshot uses an unsupported generation style.');
+    const previous=captureDrafts();
+    rememberStyle(request.generationStyle);
     if(source.mode==='STANDARD')applyStandard(source.parameters);
     else{for(const key of Object.keys(advanced))delete advanced[key];Object.assign(advanced,source.values);for(const key of Object.keys(presetByEngine))delete presetByEngine[key];if(advanced.engine&&advanced.preset)presetByEngine[advanced.engine]=advanced.preset;reflectAdvanced();$('advanced-options').open=true;syncEditor();}
     return previous;
   }
-  window.V3GenerationControls={read,applyStandard,reuse,restoreDrafts};
+  window.V3GenerationControls={read,randomise,applyStandard,reuse,restoreDrafts};
 })();

@@ -54,6 +54,9 @@ try {
   await wait();
   const height = async () => (await page.locator('.panel').boundingBox()).height;
   const initial = await height();
+  // Strategic uses the same placement sequence in Chrome and Node.
+  assert.equal(await page.locator('#generation-style').inputValue(), 'CLASSIC');
+  await choose('#menu-generation-style', 'STRATEGIC');
   // Exercise the original Randomise roll through the bundled worker.
   await page.evaluate(() => {
     const generate = window.V3Generator.generate;
@@ -88,12 +91,14 @@ try {
   await page.evaluate(async () => {
     const old = structuredClone(current);
     old.v3.version = '5';
+    delete old.v3.request.generationStyle;
     delete old.v3.assessment.strategy;
     await historyStore.add(old);
   });
   await page.reload({ waitUntil: 'networkidle' });
   await wait();
-  assert.match(await page.locator('#generation-summary').textContent(), /earlier generator/);
+  assert.match(await page.locator('#generation-summary').textContent(), /Classic · Inland Sea Crossroads/);
+  assert.equal(await page.locator('#generation-style').inputValue(), 'STRATEGIC');
   await click('#layers-button');
   await choose('#menu-layer-map-view', 'settlement');
   await page.keyboard.press('Escape');

@@ -3,12 +3,13 @@
   const panel = document.querySelector('.panel');
   const workspace = document.querySelector('.workspace');
   const standard = document.getElementById('standard-generation');
+  const preference = document.getElementById('generation-preference');
   const generate = document.getElementById('generate-panel');
   const advanced = document.getElementById('advanced-options');
   const actions = document.querySelector('.desktop-map-actions');
   const footer = document.querySelector('.footnote');
   if (!panel || !workspace || !standard || !generate || !advanced || !actions || !footer) return;
-  const reference = [panel.querySelector('.brand'), panel.querySelector('.modes'), standard, advanced.querySelector('summary'), panel.querySelector('.panel-actions')];
+  const reference = [panel.querySelector('.brand'), panel.querySelector('.modes'), preference, standard, advanced.querySelector('summary'), panel.querySelector('.panel-actions')].filter(Boolean);
   const height = element => parseFloat(getComputedStyle(element).height) || element.offsetHeight;
   const borders = element => { const style = getComputedStyle(element); return parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth); };
   let queued = false;

@@ -4,9 +4,12 @@ body[data-layout=two-workspaces]:not(.mobile-simple) .brand{padding-block:clamp(
 body[data-layout=two-workspaces]:not(.mobile-simple) .modes{flex:none}
 body[data-layout=two-workspaces]{--workspace-control-height:31px;--sidebar-inset:16px}
 body[data-layout=two-workspaces]:not(.mobile-simple) .modes button{min-height:var(--workspace-control-height)}
-body[data-layout=two-workspaces]{--sidebar-width:278px;--generation-gap:clamp(3px,calc((100dvh - 600px)/24),11px);--generation-padding:clamp(8px,calc((100dvh - 600px)/10),18px);--generation-control-height:clamp(26px,calc((100dvh - 480px)/8),35px)}
+body[data-layout=two-workspaces]{--sidebar-width:278px;--generation-gap:clamp(3px,calc((100dvh - 665px)/26),7px);--generation-padding:clamp(8px,calc((100dvh - 600px)/10),18px);--generation-control-height:clamp(26px,calc((100dvh - 480px)/8),35px)}
 body[data-layout=two-workspaces]:not(.mobile-simple) :is(.standard-fields,.legacy-fields){gap:var(--generation-gap);padding-inline:16px}
 body[data-layout=two-workspaces]:not(.mobile-simple) .standard-fields{padding-block:var(--generation-padding)}
+/* The shared style row and the Standard rows form one continuous grid. */
+body[data-layout=two-workspaces]:not(.mobile-simple) #generation-preference{padding-bottom:var(--generation-gap)}
+body[data-layout=two-workspaces]:not(.mobile-simple) #generation-preference + #standard-generation{padding-top:0}
 body[data-layout=two-workspaces]:not(.mobile-simple) .legacy-fields{padding-bottom:var(--generation-padding)}
 body[data-layout=two-workspaces]:not(.mobile-simple) :is(.standard-fields,.legacy-fields)>:is(label,.generation-field){display:grid;grid-template-columns:90px minmax(0,1fr);align-items:center;gap:8px;font-size:11px;line-height:1.25;color:var(--ink)}
 body[data-layout=two-workspaces]:not(.mobile-simple) #generate-panel :is(select,input:not([type=checkbox])){width:100%;min-width:0;height:var(--generation-control-height);padding:2px 6px;border:1px solid var(--line);border-radius:6px;background:var(--paper);font-size:11px;line-height:normal;color:var(--ink)}

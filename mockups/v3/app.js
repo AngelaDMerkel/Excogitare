@@ -186,7 +186,13 @@ function updateKeep(){if(!$('keep-world'))return;$('keep-world').setAttribute('a
 async function toggleKeep(){if(guardPreview())return;const kept=!current.kept;busyHistory(true);try{if(historyStore&&current.historyId)await historyStore.setKept(current.historyId,kept);current.kept=kept;updateKeep();renderShelf();}catch{toast('Could not update the kept snapshot.');}finally{busyHistory(false);}}
 if($('keep-world'))$('keep-world').onclick=toggleKeep;
 if($('kept-only'))$('kept-only').onclick=()=>{showKept=!showKept;$('kept-only').setAttribute('aria-pressed',String(showKept));renderShelf();};
-function settingsSource(){return current.v3?.request||current.generationRequest||null;}
+function settingsSource(){
+  const request=current.v3?.request||current.generationRequest;
+  if(!request)return null;
+  // Histories written before the selector used the generator revision alone.
+  if(request.generationStyle!==undefined)return request;
+  return {...request,generationStyle:current.v3?.version==='6'?'STRATEGIC':'CLASSIC'};
+}
 function syncSettingsReuse(){const use=$('use-map-settings'),undo=$('undo-map-settings');if(!use||!undo)return;use.hidden=!settingsSource();use.disabled=historyBusy||generationPending||!!preview;use.title=current.v3?.state==='STALE'?'Load source generation controls; Refine edits are not included.':'Load this map’s controls for a new roll with a fresh seed.';undo.hidden=!previousSettings;undo.disabled=historyBusy||generationPending||!!preview;}
 if($('use-map-settings'))$('use-map-settings').onclick=()=>{if(guardPreview())return;try{previousSettings=window.V3GenerationControls.reuse(settingsSource());reusedSettingsValues=new Map([...$('generate-panel').querySelectorAll('select,input')].map(input=>[input.id,input.value]));setMode('generate');syncSettingsReuse();document.querySelector('.prototype-info').open=false;toast('Source settings loaded. Generate makes a fresh roll.');}catch(error){toast(error.message);}};
 if($('undo-map-settings'))$('undo-map-settings').onclick=()=>{if(guardPreview()||!previousSettings)return;window.V3GenerationControls.restoreDrafts(previousSettings);previousSettings=null;setMode('generate');syncSettingsReuse();document.querySelector('.prototype-info').open=false;toast('Previous generation settings restored.');};
@@ -200,8 +206,10 @@ function updateGenerationSummary(){
     info.textContent=current.source==='imported'?'Imported map. Tile checks and corrections run locally.':'Example map. Generate creates a new world locally.';
     return;
   }
-  const parts=[v.plan.premise+'.','Seed '+v.request.seed+'.'];
-  if(v.version!=='6')parts.push('Created with an earlier generator.');
+  const style=settingsSource().generationStyle;
+  const label=style==='CLASSIC'?'Classic':style==='STRATEGIC'?'Strategic':'Unknown style';
+  const parts=[label+' · '+v.plan.premise+'.','Seed '+v.request.seed+'.'];
+  if(!['5','6'].includes(v.version))parts.push('Created with an earlier generator.');
   if(v.state==='STALE')parts.push('Edited since generation. The original balance assessment is out of date.');
   else {
     const {strategy,starts,warnings,geography}=v.assessment;
@@ -221,7 +229,7 @@ function updateGenerationSummary(){
 function generationUI(progress){for(const id of ['generation-status','mobile-status'])if($(id)){$(id).hidden=!generationPending;$(id).textContent=progress?.label||'Generating';}$('surprise').innerHTML=generationPending?'Cancel generation':'<span data-icon="shuffle"></span>Generate';icons($('surprise'));if($('mobile-randomise'))$('mobile-randomise').textContent=generationPending?'Cancel':'Randomise';shortcutHint('surprise','G',generationPending?'Cancel generation':'Generate',!generationPending);shortcutHint('mobile-randomise','R',generationPending?'Cancel':'Randomise',!generationPending);busyHistory(historyBusy);}
 async function runGeneration(request,reflectSettings=false){if(generationPending){window.V3Generator.cancel();return;}if(guardPreview())return;generationPending=true;generationUI();try{const result=await window.V3Generator.generate(request,generationUI);generationPending=false;const world={uid:++serial,id:`generated-${serial}`,title:result.map.name,map:result.map,source:'generated',change:'Generated world',seed:result.provenance.request.seed,generationRequest:result.provenance.request,v3:result.provenance};if(await addSnapshot(world)){if(reflectSettings&&result.provenance.request.mode==='STANDARD')window.V3GenerationControls.applyStandard(result.provenance.request.parameters);setCurrent(world);if(result.provenance.assessment.warnings.length)toast(result.provenance.assessment.warnings[0]);}}catch(error){toast(error.name==='AbortError'?'Generation cancelled.':error.message);}finally{generationPending=false;generationUI();}}
 $('surprise').onclick=()=>runGeneration(window.V3GenerationControls.read());
-if($('randomise-all'))$('randomise-all').onclick=()=>runGeneration({mode:'RANDOMISE',fullSizeRange:true},true);
+if($('randomise-all'))$('randomise-all').onclick=()=>runGeneration(window.V3GenerationControls.randomise(true),true);
 $('layers-button').onclick=()=>{const open=$('layers-menu').hidden;$('layers-menu').hidden=!open;$('layers-button').setAttribute('aria-expanded',String(open));};
 document.querySelectorAll('[data-layer]').forEach(input=>input.onchange=()=>{layers[input.dataset.layer]=input.checked;renderMap();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!window.V3Layers){$('layers-menu').hidden=true;$('layers-button').setAttribute('aria-expanded','false');}});
@@ -255,7 +263,7 @@ document.addEventListener('drop',e=>{e.preventDefault();dropDepth=0;$('drop-targ
 setCurrent(current);
 
 window.V3Mobile={
-  async randomise(){if(historyBusy)return;if(!generationPending)endPreview();return runGeneration({mode:'RANDOMISE'});},
+  async randomise(){if(historyBusy)return;if(!generationPending)endPreview();return runGeneration(window.V3GenerationControls.randomise());},
   downloadRecord(){return snapshotDownloadRecord(current);},
   refresh(){selectMode=false;selection=[];updateSelection();fitMap();}
 };
