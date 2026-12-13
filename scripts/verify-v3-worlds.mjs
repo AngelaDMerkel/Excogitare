@@ -1,0 +1,123 @@
+// Run with Node type stripping and a V3 preview URL. Optional second argument
+// is an existing directory for screenshots of the generated worlds.
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { readFile } from 'node:fs/promises';
+import { parseCiv5Map } from '../lib/civ5-map.ts';
+import { routeControl } from '../lib/v3/openings.ts';
+import { createScenarioMap } from '../tests/scenario-fixture.ts';
+const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL });
+const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+const errors = [];
+page.on('pageerror', e => errors.push(e.message));
+const wait = () => page.waitForFunction(() => document.body.getAttribute('aria-busy') === 'false');
+const click = selector => page.locator(selector).click();
+const choose = async (key, value) => {
+  if (key.startsWith('#')) await click(key);
+  else await page.getByRole('button', { name: new RegExp('^' + key + ':') }).click();
+  await click('#setting-options [data-value="' + value + '"]');
+};
+const download = async () => {
+  const done = page.waitForEvent('download');
+  await click('#desktop-save');
+  const b = await readFile(await (await done).path());
+  return b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
+};
+const screenshot = async name => {
+  await page.mouse.move(2, 2);
+  if (process.argv[3]) await page.screenshot({ path: process.argv[3] + '/' + name + '.jpg', quality: 91 });
+};
+try {
+  page.setDefaultTimeout(30000);
+  // Keep actual controls, worker, storage and downloads. Fix only the roll.
+  await page.goto(process.argv[2] || 'http://127.0.0.1:3034/', { waitUntil: 'networkidle' });
+  await wait();
+  const height = async () => (await page.locator('.panel').boundingBox()).height;
+  const initial = await height();
+  await page.evaluate(() => {
+    const seeds = ['world-sample-0','world-sample-4','world-sample-6','world-sample-3','world-sample-2','world-sample-5'];
+    const generate = window.V3Generator.generate;
+    window.V3Generator.generate = (...args) => {
+      const uuid = crypto.randomUUID;
+      crypto.randomUUID = () => seeds.shift();
+      try { return generate(...args); } finally { crypto.randomUUID = uuid; }
+    };
+  });
+  const presets = new Set();
+  for (const sample of ['coast', 'maze', 'rifts', 'plates', 'arid', 'asymmetric']) {
+    if (sample === 'arid') {
+      await choose('#menu-standard-water', 'MINIMAL');
+      await choose('#menu-standard-climate', 'HOT');
+      await choose('#menu-standard-challenge', 'HARSH');
+    }
+    if (sample === 'asymmetric') {
+      await choose('#menu-standard-openings', 'ASYMMETRIC');
+      await choose('#menu-standard-water', 'MODERATE');
+      await choose('#menu-standard-climate', 'TEMPERATE');
+      await choose('#menu-standard-challenge', 'MODERATE');
+    }
+    await click('#surprise');
+    await wait();
+    const map = parseCiv5Map(await download(), 'world.Civ5Map');
+    const state = await page.evaluate(() => ({ preset: current.v3.plan.recipe.mapType, regions: current.v3.assessment.regions }));
+    const routes = routeControl(map);
+    assert.equal(state.regions.landGates, routes.land.size);
+    assert.equal(state.regions.seaGates, routes.sea.size);
+    if (sample === 'asymmetric') assert.match(map.description, /Exposed and rich/);
+    else if (sample === 'arid') assert.ok(state.regions.oasisGroups > 0);
+    else presets.add(state.preset);
+    assert.equal(map.startLocations.length, 0);
+    assert.equal(await height(), initial);
+    console.log(sample, map.description);
+    await screenshot(sample);
+  }
+  assert.ok(presets.size >= 3);
+  await page.reload({ waitUntil: 'networkidle' });
+  await wait();
+  await click('.prototype-info summary');
+  await click('#use-map-settings');
+  assert.equal(await page.locator('#standard-openings').inputValue(), 'ASYMMETRIC');
+  assert.equal(await page.locator('#standard-water').inputValue(), 'MODERATE');
+  const before = await download();
+  await click('#refine-tab');
+  assert.equal(await height(), initial);
+  await choose('Region type', 'landmass');
+  await choose('Category', 'regenerate');
+  // Select a known land hex in the fitted view rather than relying on the
+  // seed to keep a particular pixel dry.
+  const point = await page.evaluate(() => {
+    const index = current.map.startLocations.find(s => !s.cityState);
+    const p = center(current.map, index.y * current.map.width + index.x);
+    const r = document.getElementById('map').getBoundingClientRect();
+    return [r.x + view.x + p.x * view.zoom, r.y + view.y + p.y * view.zoom];
+  });
+  await page.mouse.click(...point);
+  await click('.rf-ready button');
+  await page.locator('#accept').waitFor();
+  await screenshot('REGION');
+  assert.deepEqual(await download(), before);
+  await click('#accept');
+  await wait();
+  const after = await download();
+  assert.notDeepEqual(after, before);
+  assert.match(await page.locator('#generation-summary').textContent(), /out of date/);
+  await page.getByRole('button', { name: 'Undo edit' }).click();
+  await wait();
+  assert.deepEqual(await download(), before);
+  await page.getByRole('button', { name: 'Redo edit' }).click();
+  await wait();
+  assert.deepEqual(await download(), after);
+  const scenario = createScenarioMap();
+  await page.locator('#map-file').setInputFiles({ name: 'scenario.Civ5Map', mimeType: 'application/octet-stream', buffer: Buffer.from(scenario) });
+  await page.locator('#world-title').getByText('Old name').waitFor();
+  await wait();
+  const restored = parseCiv5Map(await download(), 'scenario.Civ5Map');
+  const original = parseCiv5Map(scenario, 'scenario.Civ5Map');
+  assert.deepEqual(restored.startLocations, original.startLocations);
+  assert.deepEqual(restored.tiles, original.tiles);
+  assert.deepEqual(errors, []);
+} catch (error) {
+  console.error(errors, (await page.locator('body').innerText()).slice(0, 830));
+  throw error;
+} finally { await browser.close(); }

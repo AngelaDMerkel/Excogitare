@@ -1,3 +1,4 @@
+import { narrativeProfile } from '../narrative-map-types.ts';
 import { DEFAULT_GENERATION_OPTIONS, MAP_PRESETS, resolveMapDimensions, type MapGenerationOptions, type MapPresetId } from '../map-generator.ts';
 import { generationRecipeFromOptions, type GenerationRecipe } from '../generation-recipe.ts';
 import type { GenerationConstraintPayload } from '../generation-constraints.ts';
@@ -25,11 +26,18 @@ function selectFoundation(p: StandardParameters, seed: string, water: number, pe
     }
   };
   const weighted = MAP_PRESETS.filter(preset => !exclude.has(preset.id)).map(preset => {
-    const mismatch = Math.abs(preset.water - water);
-    const fit = mismatch > 28 ? 0 : Math.exp(-mismatch / 13 - Math.abs(preset.mountains - peaks) / 16);
+    const envelope = narrativeProfile(preset.id).parameterEnvelope;
+    // Outside its native sea-level range a model may have to fill its
+    // channels or drown the islands that define it. Prefer compatible
+    // models, allowing a small margin at the ends of the slider.
+    const [low, high] = envelope.water;
+    const mismatch = Math.abs(envelope.preferredWater - water);
+    const excess = Math.max(0, low - water, water - high);
+    const fit = excess > 7 ? 0 : Math.exp(-mismatch / 16 - excess / 4 - Math.abs(envelope.preferredMountains - peaks) / 16);
     const strategic = preset.engine === 'POLIS' ? .3 + competition * 2.7 : 1;
     return { preset, weight: affinity(preset.id) * fit * strategic };
   }).filter(item => item.weight > 0);
+  if (!weighted.length) throw new Error('No remaining model fits the requested sea level and population.');
   let target = random() * weighted.reduce((sum, item) => sum + item.weight, 0);
   return (weighted.find(item => (target -= item.weight) <= 0) ?? weighted[0]).preset;
 }
