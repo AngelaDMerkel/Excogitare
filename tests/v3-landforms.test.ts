@@ -168,3 +168,47 @@ test('A supported volcanic island keeps its classification at higher resolution'
     assert.equal(assessment.components[0].volcanic, true);
   }
 });
+
+test('The original Aster Shores candidate fails on both its inland ellipse and its uniform rim', async () => {
+  // c0b322c, candidate 2. Rows are in Civ V storage order, south to north.
+  const { readFileSync } = await import('node:fs');
+  const cells = readFileSync(new URL('./fixtures/aster-shores.txt', import.meta.url), 'utf8').replace(/\s/g, '');
+  assert.equal(cells.length, 128 * 80);
+  const map = fixture((_, __, i) => cells[i] === '#', false, 128, 80);
+  const report = assessCoastlines(map);
+  assert.equal(report.accepted, false);
+  assert.ok(report.components.some(c => c.kind === 'land' && c.boundary && c.tiles === 2765));
+  assert.ok(report.components.some(c => c.kind === 'water' && !c.boundary && c.regular && c.tiles === 5729));
+  assert.match(report.errors.join(' '), /uniform corridor/);
+});
+
+test('Checks see inland water, winding coasts and boundary land without treating edges as shore', () => {
+  const lake = fixture((x, y) => ellipse(x, y, 36, 24, 11, 8, .5) > 1);
+  assert.match(assessCoastlines(lake).errors.join(' '), /water body/);
+  const clipped = fixture((x, y) => x < 24 + Math.sin(y * .3) * 8 + Math.cos(y * .6) * 2);
+  assert.equal(assessCoastlines(clipped).accepted, true);
+  assert.equal(assessCoastlines(clipped).components.filter(c => c.boundary).length, 2);
+  const wrapped = fixture((x, y) => y < 13 + Math.sin(x * .2) * 4 + Math.cos(x * .6) * 2, true);
+  assert.ok(assessCoastlines(wrapped).components.some(c => c.winding));
+  assert.equal(assessCoastlines(wrapped).accepted, true);
+});
+
+test('Uniform corridors in either medium and across a seam are distinct from short necks', () => {
+  for (const land of [true, false]) {
+    const strip = fixture((_, __, i) => (i % 80 < 17 || i % 80 > 63) && [12,13,14].includes(Math.floor(i / 80)) ? land : !land, true);
+    assert.match(assessCoastlines(strip).errors.join(' '), /uniform corridor/);
+  }
+  const short = fixture((x, y) => x >= 28 && x < 36 && y >= 15 && y < 17);
+  assert.ok(assessCoastlines(short).accepted);
+});
+
+test('Detects reflected coasts and repeated irregular footprints without using model names', () => {
+  const mirror = fixture((x, y) => {
+    const bank = 16 + 5 * Math.sin(y * .3) + 2 * Math.sin(y * .7);
+    return x <= bank || 79.5 - x <= bank;
+  });
+  assert.match(assessCoastlines(mirror).errors.join(' '), /symmetry/);
+  const twins = fixture((x, y) => [[13,12],[47,12]].some(([u, v]) =>
+    Math.hypot(x - u, y - v) < 6 && (x - u < 1 || y < v + 1)));
+  assert.match(assessCoastlines(twins).errors.join(' '), /identical/);
+});
