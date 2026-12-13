@@ -13,16 +13,58 @@ body[data-layout=two-workspaces]:not(.mobile-simple) #generation-preference + #s
 body[data-layout=two-workspaces]:not(.mobile-simple) .legacy-fields{padding-bottom:var(--generation-padding)}
 body[data-layout=two-workspaces]:not(.mobile-simple) :is(.standard-fields,.legacy-fields)>:is(label,.generation-field){display:grid;grid-template-columns:90px minmax(0,1fr);align-items:center;gap:8px;font-size:11px;line-height:1.25;color:var(--ink)}
 body[data-layout=two-workspaces]:not(.mobile-simple) #generate-panel :is(select,input:not([type=checkbox])){width:100%;min-width:0;height:var(--generation-control-height);padding:2px 6px;border:1px solid var(--line);border-radius:6px;background:var(--paper);font-size:11px;line-height:normal;color:var(--ink)}
-/* The initial World section has five rows. Fit its eight possible group
-   headings in the remaining seven Standard rows, including Reset and rules.
-   Longer expanded groups still scroll inside the shared frame. */
-body[data-layout=two-workspaces]:not(.mobile-simple) .advanced-actions .text-button{font-size:11px;min-height:23px}
-body[data-layout=two-workspaces]:not(.mobile-simple) .legacy-group:first-child{margin-top:0}
+/* Keep the seed and amounts on the value side of the grid. Their native
+   editing controls remain visible on hover and keyboard focus. */
+body[data-layout=two-workspaces]:not(.mobile-simple) #generate-panel .legacy-fields input{
+  text-align:right;
+  border-color:transparent;
+  background:transparent;
+}
+body[data-layout=two-workspaces]:not(.mobile-simple) #generate-panel .legacy-fields input:is(:hover,:focus){
+  border-color:var(--line);
+  background:var(--paper);
+}
+/* Reset shares the heading visually but remains a separate control outside
+   summary, so keyboard activation never toggles Advanced by accident. */
+.advanced-expansion{position:relative}
+body[data-layout=two-workspaces]:not(.mobile-simple) .advanced-expansion>summary{
+  height:32px;
+  min-height:32px;
+  padding-block:0;
+  font-size:11px;
+  font-weight:600;
+  color:var(--brand-night);
+  justify-content:flex-start;
+  gap:5px;
+}
+.advanced-expansion[open]>summary{padding-right:70px}
+.advanced-expansion>summary #advanced-label{flex:none}
+.advanced-expansion>summary .disclosure-mark{order:1}
+.advanced-expansion>summary #advanced-status,.legacy-group .group-count{
+  margin-left:auto;
+  font-weight:400;
+  font-size:10px;
+  color:var(--muted);
+}
+#advanced-status{order:2}
+.advanced-expansion .advanced-actions{position:absolute;top:0;right:16px;height:31px;padding:0;border:0}
+.advanced-actions #reset-advanced{min-height:0;min-width:40px;padding:0;justify-content:flex-end;font-size:11px}
+.advanced-actions #reset-advanced:enabled:hover{background:transparent;text-decoration:underline}
+.advanced-actions #reset-advanced.undo-reset{color:#926018}
+/* The five World fields leave seven Standard rows for eight headings and
+   one divider. Longer groups scroll inside the same measured frame. */
+.advanced-expansion .legacy-group{border:0;margin:0}
+.advanced-expansion .legacy-group[open]{border-bottom:1px solid #e9e5dc}
+.legacy-group[open]>summary .group-count{display:none}
+.legacy-group[open]>summary{font-weight:600;box-shadow:inset 3px 0 var(--brand-gold)}
+.legacy-group>summary:hover{background:#f5f1e8}
 body[data-layout=two-workspaces]:not(.mobile-simple) .legacy-group>summary{
   padding-block:0;
-  min-height:calc((7 * (var(--generation-control-height) + var(--generation-gap)) - 40px) / 8);
+  padding-right:24px;
+  min-height:calc((7 * (var(--generation-control-height) + var(--generation-gap)) - 2px) / 8);
+  color:var(--brand-night);
 }
-body[data-layout=two-workspaces]:not(.mobile-simple) .advanced-expansion>summary{min-height:32px;padding-block:8px;font-size:11px}
+.legacy-group:not([open])>summary{font-weight:500}
 body[data-layout=two-workspaces]:not(.mobile-simple) .panel-actions{flex:none;padding-block:8px}
 body[data-layout=two-workspaces]:not(.mobile-simple) .panel-actions .primary{min-height:35px}
 body[data-layout=two-workspaces][data-fit-sidebar]:not(.mobile-simple) :is(.panel,.layer-drawer){

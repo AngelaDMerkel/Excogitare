@@ -160,7 +160,7 @@ function renderShelf(){
   }
   if(restoreFocus)list.querySelector('.current')?.focus({preventScroll:true});
 }
-function busyHistory(busy){historyBusy=busy;document.body.setAttribute('aria-busy',String(busy||generationPending));for(const id of ['mobile-save','desktop-save'])if($(id))$(id).setAttribute('aria-disabled',String(busy||generationPending));for(const action of document.querySelectorAll('.history-action'))action.setAttribute('aria-disabled',String(busy||generationPending));for(const id of ['surprise','randomise-all','mobile-randomise','accept','discard','keep-world'])if($(id))$(id).disabled=busy||(generationPending&&!['surprise','mobile-randomise'].includes(id));for(const input of document.querySelectorAll('.panel select,.panel input'))input.disabled=busy||generationPending;window.V3Refine?.sync();syncSettingsReuse();}
+function busyHistory(busy){historyBusy=busy;document.body.setAttribute('aria-busy',String(busy||generationPending));for(const id of ['mobile-save','desktop-save'])if($(id))$(id).setAttribute('aria-disabled',String(busy||generationPending));for(const action of document.querySelectorAll('.history-action'))action.setAttribute('aria-disabled',String(busy||generationPending));for(const id of ['surprise','randomise-all','mobile-randomise','accept','discard','keep-world'])if($(id))$(id).disabled=busy||(generationPending&&!['surprise','mobile-randomise'].includes(id));for(const input of document.querySelectorAll('.panel select,.panel input'))input.disabled=busy||generationPending;window.V3GenerationControls?.syncReset?.();window.V3Refine?.sync();syncSettingsReuse();}
 async function addSnapshot(world){
   if(historyBusy)return false;busyHistory(true);
   try{
@@ -197,6 +197,7 @@ function syncSettingsReuse(){const use=$('use-map-settings'),undo=$('undo-map-se
 if($('use-map-settings'))$('use-map-settings').onclick=()=>{if(guardPreview())return;try{previousSettings=window.V3GenerationControls.reuse(settingsSource());reusedSettingsValues=new Map([...$('generate-panel').querySelectorAll('select,input')].map(input=>[input.id,input.value]));setMode('generate');syncSettingsReuse();document.querySelector('.prototype-info').open=false;toast('Source settings loaded. Generate makes a fresh roll.');}catch(error){toast(error.message);}};
 if($('undo-map-settings'))$('undo-map-settings').onclick=()=>{if(guardPreview()||!previousSettings)return;window.V3GenerationControls.restoreDrafts(previousSettings);previousSettings=null;setMode('generate');syncSettingsReuse();document.querySelector('.prototype-info').open=false;toast('Previous generation settings restored.');};
 for(const event of ['input','change'])$('generate-panel').addEventListener(event,change=>{if(previousSettings&&reusedSettingsValues.get(change.target.id)!==change.target.value){previousSettings=null;syncSettingsReuse();}});
+$('reset-advanced')?.addEventListener('click',()=>{previousSettings=null;syncSettingsReuse();});
 function updateGenerationSummary(){
   syncSettingsReuse();
   const info=$('generation-summary');

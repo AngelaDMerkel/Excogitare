@@ -53,6 +53,30 @@ async function checkQuietControls() {
   await settle();
   await openRow('#menu-advanced-preset');
   await click('#setting-options [data-value=DYNAMIC_EARTH]');
+  await click('#legacy-engine-group > summary');
+  assert.match(await page.locator('#advanced-generation > .legacy-group:first-child summary').innerText(), /2 saved/);
+  await openRow('#menu-advanced-plateActivity');
+  await click('#setting-options [data-value=QUIET]');
+  assert.equal(await page.locator('#advanced-status').innerText(), '3 saved');
+  // Reset also clears remembered choices for engines that aren't currently shown.
+  await click('#advanced-generation > .legacy-group:first-child summary');
+  await click('#menu-advanced-engine');
+  await click('#setting-options [data-value=ECCENTRIC]');
+  assert.equal(await page.locator('#advanced-status').innerText(), '1 saved');
+  await click('#reset-advanced');
+  assert.ok(await page.locator('#advanced-status').isHidden());
+  assert.equal(await page.locator('#advanced-engine').inputValue(), '__AUTO__');
+  await page.locator('#generate-panel').getByRole('button', { name: /^Undo/ }).click();
+  assert.equal(await page.locator('#advanced-engine').inputValue(), 'ECCENTRIC');
+  await click('#menu-advanced-engine');
+  await click('#setting-options [data-value=PHYSICAL]');
+  assert.deepEqual(await page.evaluate(() => window.V3GenerationControls.read().options),
+    { engine: 'PHYSICAL', preset: 'DYNAMIC_EARTH', plateActivity: 'QUIET' });
+  assert.equal(await page.locator('#advanced-status').innerText(), '3 saved');
+  await click('#reset-advanced');
+  await click('#menu-advanced-style');
+  await click('#setting-options [data-value=REALISTIC]');
+  assert.equal(await page.locator('#reset-advanced').innerText(), 'Reset');
   await click('#reset-advanced');
   await click('#advanced-options > summary');
   await settle();
@@ -106,7 +130,7 @@ try {
     assert.equal(trigger.width, players.width);
     assert.ok(trigger.y + trigger.height < players.y);
     assert.ok(await page.locator('.panel-scroll').evaluate(p => p.scrollHeight <= p.clientHeight + 1));
-    await click('#menu-generation-style');
+    await openRow('#menu-generation-style');
     const menu = await page.locator('#setting-options').boundingBox();
     assert.ok(Math.abs(menu.x + menu.width - trigger.x - trigger.width) < 1 && Math.abs(menu.y - trigger.y - trigger.height - 6) < 1);
     assert.deepEqual(await page.locator('#setting-options [role=option]').allTextContents(), ['Classic','Strategic','Random']);

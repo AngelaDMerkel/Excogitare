@@ -102,8 +102,10 @@
       number('polisChokepointDensity', 'Chokepoints %', 0, 100, 45), number('polisContestedResourcePercent', 'Contested resources %', 0, 80, 35), number('polisSafeRadius', 'Safe radius', 2, 8, 4),
     ],
   };
-  const advanced = {};
-  const presetByEngine = {};
+  let advanced = {};
+  let presetByEngine = {};
+  let beforeReset = null;
+  const reset = $('reset-advanced');
   const automaticValue = '__AUTO__';
   function addOptions(input,choices,key){
     if(key!=='size'&&key!=='geometry'){input.append(...choices.map(([v,l])=>option(v,l)));return;}
@@ -113,11 +115,27 @@
   }
   function option(value,label){const node=document.createElement('option');node.value=value;node.textContent=label;return node;}
   function activeOverrides(){const allowed=new Set([...groups.flatMap(([,fields])=>fields.map(def=>def.key)),...(engineFields[advanced.engine]||[]).map(def=>def.key)]);return Object.fromEntries(Object.entries(advanced).filter(([key])=>allowed.has(key)));}
+  function syncReset(){
+    reset.disabled=style.disabled||(!beforeReset&&!Object.keys(advanced).length);
+    const action=beforeReset?'Undo':'Reset';
+    if(reset.textContent!==action)reset.textContent=action;
+    reset.classList.toggle('undo-reset',!!beforeReset);
+    reset.setAttribute('aria-label',beforeReset?'Undo reset':'Reset advanced');
+  }
+  function showCount(node,count){
+    const text=count ? `${count} saved` : '';
+    if(node.textContent!==text)node.textContent=text;
+    node.hidden=!count;
+  }
   function updateStatus(){
-    const active=activeOverrides(),count=Object.keys(active).length;
-    $('advanced-status').textContent=`${count} saved`;$('advanced-status').hidden=count===0;$('reset-advanced').disabled=Object.keys(advanced).length===0;
+    const active=activeOverrides();
+    showCount($('advanced-status'),Object.keys(active).length);
+    for(const group of root.querySelectorAll('.legacy-group')){
+      const fields=group.querySelectorAll('[data-setting]');
+      showCount(group.querySelector('.group-count'),Array.from(fields).filter(input=>Object.hasOwn(active,input.dataset.setting)).length);
+    }
+    syncReset();
     document.dispatchEvent(new Event('v3:controls-change'));
-
   }
   function field(def,isStandard=false){
     const label=document.createElement('label'),text=document.createElement('span');text.textContent=def.label;label.append(text);
@@ -132,6 +150,9 @@
       if(input.value===automaticValue||input.value==='')delete advanced[def.key];
       else if(def.type==='number'){const n=Number(input.value);if(!Number.isFinite(n)){input.value='';delete advanced[def.key];}else{advanced[def.key]=Math.max(def.min,Math.min(def.max,n));input.value=String(advanced[def.key]);}}
       else advanced[def.key]=def.type==='checkbox'?input.value==='true':input.value;
+      // Reading a request also dispatches change on empty text and number
+      // fields. Only a new override should invalidate the cleared draft.
+      if(Object.hasOwn(advanced,def.key))beforeReset=null;
       if(def.key==='engine'){
         if(advanced.engine&&presetByEngine[advanced.engine])advanced.preset=presetByEngine[advanced.engine];else delete advanced.preset;
         updateMapTypes();renderEngineFields();
@@ -140,10 +161,35 @@
     };
     label.append(input);return label;
   }
-  function group(title,fields,open=false){const details=document.createElement('details');details.className='legacy-group';details.name='v3-legacy-options';details.open=open;const summary=document.createElement('summary');summary.textContent=title;const mark=document.createElement('span');mark.className='disclosure-mark';mark.textContent='⌄';mark.setAttribute('aria-hidden','true');summary.append(mark);const body=document.createElement('div');body.className='legacy-fields';body.append(...fields.map(def=>field(def)));details.append(summary,body);return details;}
+  function renderGroup(details,title,fields){
+    const summary=document.createElement('summary');
+    const count=document.createElement('span');
+    count.className='group-count';
+    const mark=document.createElement('span');
+    mark.className='disclosure-mark';
+    mark.setAttribute('aria-hidden','true');
+    summary.append(title,count,mark);
+    const body=document.createElement('div');
+    body.className='legacy-fields';
+    body.append(...fields.map(def=>field(def)));
+    details.replaceChildren(summary,body);
+  }
+  function group(title,fields,open=false){
+    const details=document.createElement('details');
+    details.className='legacy-group';
+    details.name='v3-legacy-options';
+    details.open=open;
+    renderGroup(details,title,fields);
+    return details;
+  }
   function updateMapTypes(){const input=$('advanced-preset');input.replaceChildren(option(automaticValue,'Automatic'));for(const engine of ['EXCOGITARE','ECCENTRIC','PHYSICAL','POLIS']){if(advanced.engine&&engine!==advanced.engine)continue;const group=document.createElement('optgroup');group.label={EXCOGITARE:'Excogitare',ECCENTRIC:'Eccentric',PHYSICAL:'Physical',POLIS:'Polis'}[engine];group.append(...catalogue.presets.filter(p=>p.engine===engine).map(p=>option(p.id,p.label)));input.append(group);}input.value=advanced.preset||automaticValue;}
   const engineGroup=document.createElement('details');engineGroup.id='legacy-engine-group';engineGroup.className='legacy-group';engineGroup.name='v3-legacy-options';
-  function renderEngineFields(){const fields=engineFields[advanced.engine]||[];engineGroup.hidden=!fields.length;const summary=document.createElement('summary');summary.textContent=`${{ECCENTRIC:'Eccentric',PHYSICAL:'Physical',POLIS:'Polis'}[advanced.engine]||'Engine'} settings`;const mark=document.createElement('span');mark.className='disclosure-mark';mark.textContent='⌄';mark.setAttribute('aria-hidden','true');summary.append(mark);const body=document.createElement('div');body.className='legacy-fields';body.append(...fields.map(def=>field(def)));engineGroup.replaceChildren(summary,body);}
+  function renderEngineFields(){
+    const fields=engineFields[advanced.engine]||[];
+    const name={ECCENTRIC:'Eccentric',PHYSICAL:'Physical',POLIS:'Polis'}[advanced.engine]||'Engine';
+    engineGroup.hidden=!fields.length;
+    renderGroup(engineGroup,`${name} settings`,fields);
+  }
   // One preference for both editors, separate from Advanced's World character.
   const preferenceKey='excogitare.v3.generationStyle';
   const styleField=field(select('generationStyle','Generation style','CLASSIC|Classic;STRATEGIC|Strategic;RANDOM|Random','CLASSIC'),true);
@@ -171,7 +217,21 @@
   const root=$('advanced-generation');
   groups.forEach(([title,fields],i)=>{root.append(group(title,fields,i===0));if(i===0)root.append(engineGroup);});
   updateMapTypes();renderEngineFields();updateStatus();
-  $('reset-advanced').onclick=()=>{for(const key of Object.keys(advanced))delete advanced[key];for(const key of Object.keys(presetByEngine))delete presetByEngine[key];for(const input of root.querySelectorAll('select,input'))input.value=input.tagName==='SELECT'?automaticValue:'';updateMapTypes();renderEngineFields();updateStatus();};
+  reset.onclick=()=>{
+    if(beforeReset){
+      advanced=beforeReset.advanced;
+      presetByEngine=beforeReset.presets;
+      if(beforeReset.engineOpen)engineGroup.open=true;
+      beforeReset=null;
+    }else{
+      // Keep inactive engines' values too. Only activeOverrides() is sent to generation.
+      beforeReset={advanced,presets:presetByEngine,engineOpen:engineGroup.open};
+      advanced={};
+      presetByEngine={};
+      if(engineGroup.open)root.firstElementChild.open=true;
+    }
+    reflectAdvanced();
+  };
   function syncEditor(){const expanded=$('advanced-options').open;$('standard-generation').hidden=expanded;$('standard-generation').inert=expanded;$('standard-generation').setAttribute('aria-hidden',String(expanded));document.dispatchEvent(new Event('v3:controls-change'));const scroll=$('generate-panel').closest('.panel-scroll');if(scroll)scroll.scrollTop=0;}
   $('advanced-options').addEventListener('toggle',syncEditor);
   function read(){
@@ -209,7 +269,7 @@
   }
   function captureDrafts(){
     for(const input of root.querySelectorAll('input'))input.dispatchEvent(new Event('change',{bubbles:true}));
-    return {generationStyle:style.value,parameters:Object.fromEntries(standard.map(def=>[def.key,$(`standard-${def.key}`).value])),advanced:{...advanced},presets:{...presetByEngine},expanded:$('advanced-options').open};
+    return {generationStyle:style.value,parameters:Object.fromEntries(standard.map(def=>[def.key,$(`standard-${def.key}`).value])),advanced:{...advanced},presets:{...presetByEngine},beforeReset,expanded:$('advanced-options').open};
   }
   function reflectAdvanced(){
     updateMapTypes();renderEngineFields();
@@ -218,8 +278,9 @@
   }
   function restoreDrafts(saved){
     rememberStyle(saved.generationStyle);
-    for(const key of Object.keys(advanced))delete advanced[key];Object.assign(advanced,saved.advanced);
-    for(const key of Object.keys(presetByEngine))delete presetByEngine[key];Object.assign(presetByEngine,saved.presets);
+    advanced={...saved.advanced};
+    presetByEngine={...saved.presets};
+    beforeReset=saved.beforeReset;
     for(const def of standard)$(`standard-${def.key}`).value=saved.parameters[def.key];
     reflectAdvanced();$('advanced-options').open=saved.expanded;syncEditor();
   }
@@ -229,8 +290,15 @@
     const previous=captureDrafts();
     rememberStyle(request.generationStyle);
     if(source.mode==='STANDARD')applyStandard(source.parameters);
-    else{for(const key of Object.keys(advanced))delete advanced[key];Object.assign(advanced,source.values);for(const key of Object.keys(presetByEngine))delete presetByEngine[key];if(advanced.engine&&advanced.preset)presetByEngine[advanced.engine]=advanced.preset;reflectAdvanced();$('advanced-options').open=true;syncEditor();}
+    else{
+      beforeReset=null;
+      advanced=source.values;
+      presetByEngine=advanced.engine&&advanced.preset?{[advanced.engine]:advanced.preset}:{};
+      reflectAdvanced();
+      $('advanced-options').open=true;
+      syncEditor();
+    }
     return previous;
   }
-  window.V3GenerationControls={read,randomise,applyStandard,reuse,restoreDrafts};
+  window.V3GenerationControls={read,randomise,applyStandard,reuse,restoreDrafts,syncReset};
 })();
