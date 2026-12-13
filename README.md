@@ -20,6 +20,8 @@ Choose **Generation style** above Players. The choice applies to the next roll a
 - **Strategic** favours distinct climate regions, varied groups of neighbours and resources suited to the terrain. It weighs room to expand when choosing balanced starts.
 - **Random** picks Classic or Strategic for each new seed. **Map details** shows which one made the map.
 
+In Generate, Refine and Layers, click anywhere on a dropdown row to see its choices. The value appears on the right. Use the arrow keys or type to find a choice, press Enter to select it or Escape to close the list.
+
 Standard chooses a map type that fits your settings. In the map above, three players share the eastern mainland. The fourth has the western shore to explore before crossing the sea.
 
 | Land and Sea Maze | Rift Lattice | Colliding Plates |
@@ -67,7 +69,9 @@ Expand **Advanced options** inside Generate to replace the Standard controls. Co
 
 New rolls check both sides of the coastline, including inland water. If a combination cannot produce a valid map, the current map stays open. Earlier snapshots retain their original terrain. A seed may produce a different map after a generator update. Classic also depends on the browser’s sorting behaviour. Keep a snapshot or download to preserve an exact result.
 
-Use **Reset advanced** to return its choices to Automatic. Standard settings remain available when you collapse the section.
+The gold edge marks the open section. A saved count beside a closed section shows how many choices you set there. **Automatic** lets the generator decide.
+
+**Reset** beside Advanced options clears the Advanced choices, including settings remembered for other engines. Choose **Undo** in the same spot to restore them before making another Advanced choice. Generation style, Standard settings and the current map stay as they were.
 
 ## Refine
 
