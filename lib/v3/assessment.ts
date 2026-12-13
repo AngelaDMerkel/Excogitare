@@ -10,7 +10,9 @@ import { generationOptionsFromRecipe } from '../generation-recipe.ts';
 import { openingAreas, resourceGroup, type BalanceChanges } from './balance.ts';
 import { adjacency, reachable, distance, components } from './spatial.ts';
 import type { V3Plan } from './plan.ts';
-export type V3Assessment = { regions: { landmasses: number; enclosedSeas: number; landGates: number; seaGates: number; oasisGroups: number }; geography?: string; coastlines: CoastlineAssessment; accepted: boolean; errors: string[]; warnings: string[]; waterPercent: number; mountainPercent: number; movementCost: number; coldLandPercent: number; terrainVariety: number; resourceTiles: number; sharedResourceAccess: number; scoreSpread: number; starts: { player: number; exposure: number; reachableLand: number; expansionLand: number; bonus: number; luxury: number; earlyStrategic: number; earlyStrategicUnits: number; openingValue: number }[] };
+import { preferredGroups } from './contact.ts';
+import { strategicAssessment, type Strategy } from './opportunities.ts';
+export type V3Assessment = { strategy: Strategy; regions: { landmasses: number; enclosedSeas: number; landGates: number; seaGates: number; oasisGroups: number }; geography?: string; coastlines: CoastlineAssessment; accepted: boolean; errors: string[]; warnings: string[]; waterPercent: number; mountainPercent: number; movementCost: number; coldLandPercent: number; terrainVariety: number; resourceTiles: number; sharedResourceAccess: number; scoreSpread: number; starts: { player: number; exposure: number; reachableLand: number; expansionLand: number; bonus: number; luxury: number; earlyStrategic: number; earlyStrategicUnits: number; openingValue: number }[] };
 export function assessV3Map(map: Civ5Map, plan: V3Plan, balance: BalanceChanges): V3Assessment {
   const errors: string[] = [], warnings: string[] = [], options = generationOptionsFromRecipe(plan.recipe), dimensions = resolveMapDimensions(options.size, options.geometry);
   if (map.width !== dimensions.width || map.height !== dimensions.height || map.tiles.length !== map.width * map.height) errors.push('The generated dimensions do not match the request.');
@@ -81,5 +83,23 @@ export function assessV3Map(map: Civ5Map, plan: V3Plan, balance: BalanceChanges)
     seaGates: routes.sea.size,
     oasisGroups: components(graph, i => map.features[map.tiles[i].feature] === 'FEATURE_OASIS').length,
   };
-  return { regions, coastlines, sharedResourceAccess, accepted: !errors.length, errors: [...new Set(errors)], warnings, waterPercent, mountainPercent, movementCost: passable.reduce((sum, t) => sum + 1 + Number(t.elevation === 1 || /FOREST|JUNGLE|MARSH/.test(map.features[t.feature] ?? '')), 0) / Math.max(1, passable.length), coldLandPercent: land.filter(t => /SNOW|TUNDRA/.test(map.terrains[t.terrain])).length / Math.max(1, land.length) * 100, terrainVariety: new Set(land.map(t => t.terrain)).size, resourceTiles: map.tiles.filter(t => t.resource !== 255).length, scoreSpread, starts };
+  const strategy = strategicAssessment(map, graph);
+  return { strategy, regions, coastlines, sharedResourceAccess, accepted: !errors.length, errors: [...new Set(errors)], warnings, waterPercent, mountainPercent, movementCost: passable.reduce((sum, t) => sum + 1 + Number(t.elevation === 1 || /FOREST|JUNGLE|MARSH/.test(map.features[t.feature] ?? '')), 0) / Math.max(1, passable.length), coldLandPercent: land.filter(t => /SNOW|TUNDRA/.test(map.terrains[t.terrain])).length / Math.max(1, land.length) * 100, terrainVariety: new Set(land.map(t => t.terrain)).size, resourceTiles: map.tiles.filter(t => t.resource !== 255).length, scoreSpread, starts };
+}
+
+
+/** Rank only candidates that have already passed every hard acceptance
+ * check. Separate openings should offer distinct reachable sites. A missing
+ * option is a trade-off, never a reason to manufacture a settlement. */
+export function candidatePenalty(assessment: V3Assessment, plan: V3Plan) {
+  const { strategy, scoreSpread } = assessment;
+  if (plan.contact === 'NATIVE' && !plan.homelands.length) return scoreSpread;
+  const expected = preferredGroups(plan.contact, strategy.openings.length);
+  const mismatch = expected.length > 0 && expected.join() !== strategy.groups.join();
+  const oneWay = strategy.openings.filter(o => o.alternatives.filter(s => s.access !== 'ocean').length < 2).length;
+  const narrow = strategy.openings.filter(o => new Set(o.alternatives.map(s => s.kind)).size < 2).length;
+  const isolated = strategy.openings.filter(o => o.unreachable > 0).length;
+  const contest = strategy.destinations.some(s => s.contested) ? 0 : plan.competition * 6;
+  const terrain = plan.asymmetric ? Math.max(0,scoreSpread - 60) * .25 : scoreSpread;
+  return terrain + Number(mismatch) * 14 + oneWay * 8 + narrow * 3 + isolated * 8 + contest;
 }

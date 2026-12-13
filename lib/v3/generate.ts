@@ -8,7 +8,7 @@ import { normalizeV3Request, randomStream, choose, type V3Request } from './requ
 import { compileV3Plan, homelandConstraints, type V3Plan } from './plan.ts';
 import { developV3Surface, type ClimateEvidence } from './surface.ts';
 import { placeV3Starts, balanceV3Content, type BalanceChanges } from './balance.ts';
-import { assessV3Map, type V3Assessment } from './assessment.ts';
+import { assessV3Map, candidatePenalty, type V3Assessment } from './assessment.ts';
 export const V3_GENERATOR_VERSION = '6';
 export type V3Phase = 'PLAN' | 'GEOGRAPHY' | 'CLIMATE' | 'STARTS' | 'BALANCE' | 'ASSESS';
 export type V3Progress = { phase: V3Phase; label: string; candidate: number; candidates: number };
@@ -21,6 +21,7 @@ export function generateV3(input: unknown, seed?: string, control: V3Control = {
   const candidates = plan.recipe.effort === 'EXHAUSTIVE' ? 6 : plan.recipe.effort === 'THOROUGH' ? 4 : 3;
   const failures: string[] = [];
   let best: V3Result | undefined;
+  let bestPenalty = Infinity;
   const notify = (phase: V3Phase, label: string, candidate: number) => { if (control.isCancelled?.()) throw new GenerationCancelledError(); control.progress?.({ phase, label, candidate, candidates }); };
   notify('PLAN', 'Planning the world', 1);
   for (let candidate = 1; candidate <= candidates; candidate++) {
@@ -57,8 +58,10 @@ export function generateV3(input: unknown, seed?: string, control: V3Control = {
       map.structure = markGenerationStructureStale(map.structure, 'Legacy narrative evidence is superseded by the independent V3 final-map assessment.', ['RELIEF', 'CLIMATE', 'STARTS', 'CONTENT']);
       const passSeeds = Object.fromEntries(['plan', 'contact', 'sea-level', 'foundation', 'homelands', 'climate', 'advantages', 'starts', 'frontiers', 'districts', 'regions', 'wind', 'runoff', 'balance', 'name'].map(pass => [pass, deterministicPassSeed(request.seed, `V3:${pass}`, 1)]));
       const result: V3Result = { map, provenance: { version: V3_GENERATOR_VERSION, state: 'CURRENT', request, inputHash: generationInputHash(request), plan, climate: surfaced.climate, balance: balanced.changes, assessment, candidate, passSeeds } };
-      if (!best || assessment.scoreSpread < best.provenance.assessment.scoreSpread) best = result;
-      if (assessment.warnings.every(warning => warning === V3_DIMENSION_WARNING)) return result;
+      const penalty = candidatePenalty(assessment, plan);
+      if (penalty < bestPenalty) { best = result; bestPenalty = penalty; }
+      const ready = request.mode === 'ADVANCED' || penalty <= 25;
+      if (ready && assessment.warnings.every(warning => warning === V3_DIMENSION_WARNING)) return best!;
     } catch (error) {
       if (error instanceof GenerationCancelledError) throw error;
       failures.push(error instanceof Error ? error.message : 'Generation failed.');

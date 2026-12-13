@@ -66,3 +66,26 @@ test('Starts follow a viable grouping while protecting the same coastline and op
     assert.equal(result.startLocations.length,8);
   }
 });
+
+test('Expansion assessment sees separate viable districts and the stage at which they open', async () => {
+  const { strategicAssessment, routesFromStarts } = await import('../lib/v3/opportunities.ts');
+  const { distance } = await import('../lib/v3/spatial.ts');
+  const map = fixture(36,16);
+  map.startLocations = [2, 12].map((x, player) => ({x, y:7, player, team:player, playable:true, cityState:false, civilization:'',leader:''}));
+  map.tiles.forEach((t,i) => {
+    if (i % 36 === 16) t.terrain = 1;
+    if (i % 36 === 25) t.terrain = 0;
+  });
+  const before = structuredClone(map);
+  const routes = routesFromStarts(map);
+  assert.equal(routes.access[7*36+20],1);
+  assert.equal(routes.access[7*36+29],2);
+  const report = strategicAssessment(map);
+  assert.ok(report.destinations.some(s=>s.unoccupied && s.access==='ocean'));
+  assert.ok(report.destinations.some(s=>s.contested));
+  assert.ok(report.openings[1].alternatives.some(s=>s.access==='coast'));
+  assert.ok(report.openings[1].alternatives.some(s=>s.access==='ocean'));
+  assert.ok(report.openings.every(o=>o.nearestLandRival===10));
+  assert.ok(report.destinations.every((s,i)=>report.destinations.slice(0,i).every(t=>distance(map,s.index,t.index)>=5)));
+  assert.deepEqual(map,before);
+});
