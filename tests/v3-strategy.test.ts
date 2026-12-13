@@ -138,3 +138,18 @@ test('Balanced ranking accounts for wide differences in room to expand', async (
   const uneven = { ...plan, asymmetric: true };
   assert.equal(candidatePenalty(blocked, uneven), candidatePenalty(equal, uneven));
 });
+
+test('A contact preference can yield to a better shore on a crowded archipelago', async () => {
+  const { generateV3 } = await import('../lib/v3/generate.ts');
+  for (const seed of ['comparison-2', 'comparison-4']) {
+    const { provenance: { assessment, plan } } = generateV3({ mode: 'STANDARD', parameters: {
+      size: 'TINY', water: 'HIGH', isolation: 'HIGH', regionalVariety: 'DRAMATIC',
+    } }, seed);
+    assert.equal(plan.contact, 'BLOCS');
+    assert.ok(assessment.scoreSpread <= 25);
+    const room = assessment.starts.map(s => s.expansionLand);
+    assert.ok(Math.max(...room) < 2 * Math.min(...room));
+    assert.ok(assessment.strategy.groups.length >= 2);
+    assert.ok(assessment.starts.every(s => s.earlyStrategicUnits === 4 && s.luxury === 1));
+  }
+});

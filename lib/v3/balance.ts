@@ -70,7 +70,8 @@ export function placeV3Starts(source: Civ5Map, request: V3Request, plan: V3Plan)
   const arid = springs.length && map.tiles.filter(t => map.terrains[t.terrain] === 'TERRAIN_DESERT').length > map.tiles.length / 2;
   for (let player = 0; player < options.players; player++) {
     const anchor = targets[player].y * map.width + targets[player].x;
-    let candidates = passable.filter(i => selected.every(other => distance(map, i, other) >= 7));
+    const spaced = passable.filter(i => selected.every(other => distance(map, i, other) >= 7));
+    let candidates = spaced;
     // Prefer the largest viable provinces that can carry the intended
     // group. Never force a player onto an islet just to match a partition.
     const group = targetGroup[player];
@@ -95,6 +96,23 @@ export function placeV3Starts(source: Civ5Map, request: V3Request, plan: V3Plan)
     const first = candidates.findIndex(i => reachable(map, graph, i, 3).length >= plan.minimumOpeningLand);
     if (first < 0) throw new Error('Too little reachable land. Try fewer players or a larger map.');
     const shortlist = candidates.slice(first, first + shortlistLength);
+    // An island may be big enough for two openings by area yet have
+    // only one viable interior. Compare alternatives before committing the
+    // second player to a poor shore solely to match the contact plan.
+    const regionalOptions = new Set(shortlist);
+    if (selected.length && !plan.asymmetric && !arid && candidates !== spaced) {
+      const floor = Math.min(...selected.map(quality)) * .8;
+      const viable = (i: number) => quality(i) >= floor && profile(i).area >= plan.minimumOpeningLand;
+      if (!shortlist.some(viable)) {
+        const others = spaced.filter(i => !regionalOptions.has(i));
+        others.sort((a, b) => distance(map, a, anchor) - distance(map, b, anchor) || a - b);
+        let added = 0;
+        for (const i of others) if (viable(i)) {
+          shortlist.push(i);
+          if (++added === shortlistLength) break;
+        }
+      }
+    }
     const sheltered = player % 2 === 0;
     const role = portfolios[(offset + player) % portfolios.length];
     // Avoid a rich start on a small peninsula when its neighbours have
@@ -114,9 +132,10 @@ export function placeV3Starts(source: Civ5Map, request: V3Request, plan: V3Plan)
             : Math.min(6, site.open / 18) + Math.min(3, site.food / 6);
       const room = Math.max(0, 45 - site.open) / 5;
       const disparity = !selected.length ? 0 : Math.max(0, reference - 1.4 * site.open, site.open - 1.4 * reference);
+      const alternate = regionalOptions.has(i) ? 0 : 2;
       const value = plan.asymmetric
         ? landExposure(map, graph, i) * (sheltered ? 1 : -1) + proximity * .14 + room - advantage * .65 - access * .55
-        : Math.abs(quality(i) - sharedQuality) + proximity * .34 + room + .26 * disparity - access;
+        : Math.abs(quality(i) - sharedQuality) + proximity * .34 + room + .26 * disparity - access + alternate;
       scores.set(i, value);
     }
     const best = [...scores.keys()].sort((a,b) => scores.get(a)! - scores.get(b)! || a-b)[0];
