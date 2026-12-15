@@ -77,51 +77,41 @@ The gold edge marks the open section. A saved count beside a closed section show
 
 Work on the current map or choose **Import** to open a `.Civ5Map`. You can also drag a map file onto the canvas.
 
-### Local refinement
+### Regenerate a region
 
-To reroll part of a map, open **Refine → Local refinement**, set **Select by** to **Area** and drag a rectangle across the map. Leave **Action** on **Regenerate** and **Target** on **Landscape**, then choose **Preview regeneration**.
+**Click a region or drag a rectangle, then press Regenerate.** The default **Adaptive** preset chooses what to change based on the selection and its neighbours. Each successful click takes effect immediately and adds one snapshot.
 
-![Landscape regeneration preview with the selected rectangle outlined and changed tiles marked](docs/images/v3-area-regeneration.jpg)
+![Refine with an outlined region, adaptive settings, and the Regenerate button](docs/images/v3-area-regeneration.jpg)
 
-*The outline encloses 576 tiles. This variation changes 198 of them. Try another starts again from the accepted map and keeps the same selection.*
+*The same 168 tiles remain selected. The second variation changed 87 tiles from the first.*
 
-Use **Original** and **Proposed** to compare. Choose **Apply** to keep the preview, **Try another** for a different roll, or **Discard** to return to the controls. If a small selection has no different result, the current preview stays available. Saving during a preview downloads the last accepted map.
+Press **Regenerate** again to try another version of the same original area. **Undo** and **Redo** step between results. A new selection or a settings change starts a fresh series from the current map. If no different result is available, the last map stays in place.
 
-| Selection | How to use it |
+| Selection | How it works |
 |---|---|
-| **Geographic region** | Choose a region type, then click the map. Shift-click adds a region. Alt/Option-click removes one. |
-| **Area** | Drag a rectangle, or choose **Custom boundary**, click the corners and select **Finish boundary**. Backspace removes the last corner, Enter finishes and Escape cancels. |
-| **Single tile** | Click one hex. |
+| **Click or drag** | Click to follow connected terrain, woodland, highlands or water. Drag for a rectangle. Shift-click adds and Alt/Option-click subtracts. |
+| **Rectangle** or **Single tile** | Drag between opposite corners or click a single hex. |
+| **Custom boundary** | Trace the outline, or click corners and choose **Finish boundary**. Enter finishes, Backspace removes a corner and Escape cancels. |
+| **Whole map** | Select all tiles, including water. |
+| **Named regions** | Choose a terrain region, landmass, woodland, highlands, mountain range, river system or water body, then click a matching tile. |
 
-#### Regenerate
+### Optional adjustments
 
-**Landscape** rebuilds hills, peaks, climate and vegetation on land, and depth and ice on water. It keeps deposits in place. Choose **Relief**, **Climate**, **Vegetation** or **Water** to reroll just that part of the landscape. **Resources** redistributes existing deposits within the selection while keeping types, quantities and starting-region budgets.
+The five layer rows show what the next click will do. **Keep** preserves a layer, **Regenerate** gives it a new variation, and a specific value requests an edit. Under Adaptive, choosing a value pins it across selections. Choose **Automatic** on that row to release it, or choose **Adaptive** again to release all pins.
 
-The editor reads neighbouring tiles for context. Only selected tiles can change. The shoreline, river channels, starts, cities and natural wonders stay in place. [See a climate-only preview](docs/images/v3-regional-climate.jpg).
+- **Terrain** changes land types or shifts climate. [See a terrain-only result](docs/images/v3-regional-climate.jpg).
+- **Relief** raises or lowers land. **Open a pass** connects separated land areas through eligible peaks.
+- **Vegetation** adds woodland, jungle, marsh or oases. It can also thin woodland or drain marsh.
+- **Water** changes depth or sea ice. **Restore river flow** corrects reversed edges on a fully selected river with one clear outlet.
+- **Resources** redistributes existing deposits, changes their density or places a chosen type. Redistribution keeps deposits within their reachable opening or outside all openings.
 
-#### Modify
+For a specific edit, choose **Keep all**, set the layers you want, then press **Apply edits**. For example, select **Terrain → Desert** and **Relief → Hills** together. **Strength** controls how much eligible terrain to target. Strong placement can fill every eligible empty site. Check for incompatible cover or deposits if some tiles stay unchanged.
 
-Choose **Action → Modify**, then pick a **Category** and **Change**. For example, choose **Terrain → Desert** to paint eligible land, **Relief → Make hills** to raise a plain, or **Resources → Place deposit** to choose a resource from the map. Strong placement fills every eligible empty tile.
+![Combined desert and hill settings applied to one rectangle](docs/images/v3-refine-controls.png)
 
-![Refine controls with a connected woodland region selected for thinning](docs/images/v3-refine-controls.png)
+Only selected tiles can change. Shorelines, river channels, starts, cities, roads, improvements and natural wonders stay in place. Adaptive keeps deposits by default. Explicit edits can affect starting balance. Use **Layers → Starting balance** to inspect openings. [See a whole-map climate edit](docs/images/v3-refine-global.png).
 
-*To thin a forest, select a Woodland region and choose Vegetation → Thin woodland.*
-
-- **Relief → Open a pass** lowers the fewest eligible peaks that join two disconnected land areas. River sources are protected.
-- **Water** changes depth or sea ice on existing water tiles. **Restore river flow** corrects reversed edges on a fully selected river with one clear outlet.
-- **Starts** opens a map-wide review of starting balance.
-
-Where shown, **Strength** controls how much eligible terrain to target. Light targets 20%, Moderate 50% and Strong 100%. The actual number of changes depends on the existing terrain and placement rules. Check the preview for removals, especially when painting over vegetation or removing deposits.
-
-**Apply** adds a history snapshot and keeps the selection ready for another edit. **Undo** and **Redo** step through accepted edits in the current session. Importing or restoring a different map starts a new undo sequence.
-
-### Global changes
-
-![A cooler global-climate preview with changed tiles and removals shown before Apply](docs/images/v3-refine-global.png)
-
-Choose relative **Climate**, **Relief**, **Vegetation** or **Resources** adjustments and a strength, then **Preview global changes**. Global and local controls keep separate drafts. These operations adjust the existing map; climate changes follow existing terrain and cold-water margins. They do not simulate a new atmospheric or hydrological system.
-
-Redistribution keeps each deposit in the same reachable opening or outside all openings. It preserves types and quantities, skips starts and cities, and leaves deposits in place when no legal move exists. Other changes, such as cooling terrain, can remove incompatible content. Edits mark the original generation assessment as out of date. Use Layers to inspect the current terrain and starting regions.
+Importing a map or restoring a different snapshot starts a new undo sequence. Edits mark the original generation assessment as out of date.
 
 ### Check and correct terrain
 
@@ -137,7 +127,7 @@ Try **Map details → Load repair example** for a map with three deliberate prob
 
 *Numbered markers show planned player starts; smaller green markers show city-state starts. Counts follow the map you are viewing.*
 
-Drag the canvas to pan and scroll to zoom. Choose **Layers** above the snapshots to open the right drawer. It covers history and keeps your map position and zoom. The switches control five groups.
+Scroll to zoom. In Refine, drag from outside the map or use the middle mouse button to pan. Choose **Layers** above the snapshots to open the right drawer. It covers history and keeps your map position and zoom. The switches control five groups.
 
 - **Landscape** controls relief, woodland and wetland features.
 - **Water** controls rivers, inferred lake highlights and sea ice.
@@ -185,7 +175,7 @@ The phone interface offers **Randomise** and **Save**. Randomise generates a com
 
 ## Export and compatibility
 
-Choose **Save .Civ5Map** beneath the desktop sidebar, or **Save** on a phone, to download the accepted map. Apply a preview first if you want its changes included.
+Choose **Save .Civ5Map** beneath the desktop sidebar, or **Save** on a phone, to download the accepted map. Regeneration and manual edits are included immediately. Apply any pending repair preview first if you want its corrections included.
 
 - Exports use Civilization V’s `.Civ5Map` format. Civ VI export and portable project files are not available in V3.
 - Civ V chooses starting positions for generated map exports. These may differ from the planned starts shown in the editor and used for resource checks.

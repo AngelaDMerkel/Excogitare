@@ -1,5 +1,7 @@
 # V3 selected area editing
 
+The [adaptive Refine workflow](v3-adaptive-refine.md) supersedes this record's preview controls. The selection and editing rules remain in use.
+
 Status: **Verified** for the desktop editing and file workflows below.
 
 ## Contract

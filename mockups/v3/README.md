@@ -46,7 +46,7 @@ Shared desktop/mobile Save export/parse checks passed for all six samples and an
 
 ## Refine
 
-Select a region, rectangle, custom boundary or tile on the current map or an imported `.Civ5Map`. **Regenerate** rerolls the selected landscape or one layer. **Try another** uses the same accepted map. **Modify** lets you set land terrain, relief, cover, water depth, ice and deposits. Compare Original and Proposed before applying. The selection is retained after Apply. Map details includes an example with illegal placements for Check & repair.
+Open Refine on the current map or an imported `.Civ5Map`. Click a connected region or drag a rectangle, then choose **Regenerate**. Each successful click saves a different variation of the same selected source. Choose **Whole map** to adjust the whole world. The eight shared dropdowns include Adaptive, named presets and specific layer changes. Check & repair keeps its separate correction preview.
 
 Import uses the existing parser. Checks reuse feature/resource/wonder placement rules plus flat-water validation. Corrections remove incompatible items or flatten raised water. Full structural recovery, hydrology repair, exhaustive mod compatibility and game validation are outside this V3 implementation.
 
@@ -126,7 +126,7 @@ Extended dimensions are covered by `tests/v3-dimensions.test.ts`, included in `p
 
 ## Approved Refine controls
 
-`refine.js` and `refine.css` use `lib/v3/area-regeneration.ts`, `lib/v3/refine.ts` and `lib/v3/refine-selection.ts` through the shared browser adapter. Generate and Refine share the anchored dropdowns. The footer stays within the existing sidebar frame. Local edits need a selection. Global changes act on the whole map. Previews preserve accepted data, and Apply creates a normal history snapshot. Undo and Redo operate within the current editing session and restore an evicted original when necessary without exceeding the history limit.
+`refine.js` and `refine.css` use the shared sidebar, dropdowns, map renderer and right-hand snapshot history. `lib/v3/refine-selection.ts` handles connected regions and geometry. `lib/v3/adaptive-refine.ts` resolves settings and evaluates candidates using `lib/v3/area-regeneration.ts` and `lib/v3/refine.ts`. A new selection or settings change establishes a new source. Local variation state stays in memory. Each accepted result is a normal saved snapshot. Undo and Redo can recover an evicted target within the 100-snapshot limit.
 
 The original Refine studies remain under `refine-studies/` as design references. Their illustrative edit implementations are not loaded by production.
 
