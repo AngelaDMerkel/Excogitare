@@ -33,6 +33,7 @@ Runtime code changes also require the Alpine image/container check when the loca
 
 | Feature | Status | Approved scope | Open work |
 |---|---|---|---|
+| [V3 adaptive Refine](features/v3-adaptive-refine.md) | Specified | Approved flat Refine sidebar with automatic region or rectangle selection, one-click regeneration, layer overrides and reversible variations. | Check actual changes, boundaries, history, file workflows, layout and builds. |
 | [V3 selected area editing](features/v3-area-editing.md) | Verified | Regenerate a selection, try another variation or make specific edits before applying. | Six targets, bounded tile changes, preview, history, scenario round trip and repair isolation checked in Chrome. 381 domain and 24 rendered tests, lint, types, production, Pages and Alpine passed. Shorelines remain fixed. |
 | [V3 Quiet accordion and borderless rows](features/v3-quiet-controls.md) | Verified | Right-align dropdown values and choices across Generate, Refine and Layers. Simplify Advanced and keep saved settings visible. | Chrome row activation, menu alignment, saved counts, Reset and Undo passed. 374 domain and 24 rendered tests, lint, types, production, Pages and Alpine passed. |
 | [V3 generation styles](features/v3-generation-styles.md) | Verified | Classic, Strategic and Random in Generate, remembered locally and recorded with each map. | 34 Node and 18 Chrome comparisons matched the originals. 374 tests, 109 audit cases per style, browser checks, production, Pages and Alpine passed. Classic replay depends on the runtime. |
