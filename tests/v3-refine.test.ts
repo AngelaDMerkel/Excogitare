@@ -493,6 +493,33 @@ test('Preset and deposit overrides follow imported catalogues and survive updati
   assert.throws(() => rollRefinement(parsed, [1], 'Single tile', 'Keep all', { Resources: 'Place horses' }, 1), /resource/i);
 });
 
+test('Regional climate uses only encodable definitions and reserves 255 for absent vegetation', async () => {
+  const { rollRefinement } = await import('../lib/v3/adaptive-refine.ts');
+  for (const id of [254, 255, 256]) {
+    const map = fixture();
+    map.terrains = map.terrains.slice(0, 3);
+    map.features = ['FEATURE_JUNGLE'];
+    while (map.terrains.length < id) map.terrains.push('TERRAIN_EXTRA_' + map.terrains.length);
+    while (map.features.length < id) map.features.push('FEATURE_EXTRA_' + map.features.length);
+    map.terrains.push('TERRAIN_PLAINS');
+    map.features.push('FEATURE_FOREST');
+    for (const tile of map.tiles.slice(0, 32)) tile.feature = 0;
+    const bytes = serializeCiv5Map(map), parsed = parseCiv5Map(bytes, map.name);
+    const scope = parsed.tiles.map((_, i) => i);
+    for (const preset of ['Terrain only', 'Vegetation only']) {
+      const roll = (source: Civ5Map) => rollRefinement(source, scope, 'Whole map', preset, { Strength: 'Strong' }, 1);
+      const { tiles } = roll(parsed).map;
+      if (id === 254) {
+        assert.ok(tiles.some(t => (preset === 'Terrain only' ? t.terrain : t.feature) === id));
+      } else {
+        const supported = { ...parsed, terrains: parsed.terrains.slice(0, 255), features: parsed.features.slice(0, 255) };
+        assert.deepEqual(tiles, roll(supported).map.tiles, preset + ' at index ' + id);
+      }
+      assert.deepEqual(parseCiv5Map(updateCiv5Map(bytes, { ...parsed, tiles }), map.name).tiles, tiles);
+    }
+  }
+});
+
 test('Invalid requests and exhausted single-tile alternatives cannot replace an accepted edit', async () => {
   const { resolveRefinement, rollRefinement } = await import('../lib/v3/adaptive-refine.ts');
   const map = fixture();

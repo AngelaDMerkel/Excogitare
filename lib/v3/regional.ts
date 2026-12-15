@@ -69,6 +69,9 @@ export function restoreFlow(map: Civ5Map, scope: Set<number>) {
 export function regionalClimate(map: Civ5Map, graph: number[][], variation: number) {
   const seed = deterministicPassSeed(map.generation?.seed || map.name, 'V3:regional', 1, variation);
   const banks = new Set(reconstructCiv5RiverEdgeSystems(map).flatMap(s => s.tileIndices));
+  // Imported catalogues can exceed the tile byte range. Only an intentional
+  // clearing should produce 255. An unavailable definition must return -1.
+  const terrains = map.terrains.slice(0, 255), features = map.features.slice(0, 255);
   const terrain = (i: number) => map.terrains[map.tiles[i].terrain] ?? '';
   return (i: number) => {
     const row = Math.floor(i / map.width), x = i % map.width + (row % 2) * .5;
@@ -85,6 +88,6 @@ export function regionalClimate(map: Civ5Map, graph: number[][], variation: numb
     const growth = noise(x / 3, y / 3, seed + 2);
     const cover = growth > rainfall ? '' : rainfall > .65 && height === 0 && growth < .22 ? 'MARSH' :
       heat > .64 && rainfall > .52 ? 'JUNGLE' : 'FOREST';
-    return { terrain: map.terrains.indexOf('TERRAIN_' + biome), feature: cover ? map.features.indexOf('FEATURE_' + cover) : 255 };
+    return { terrain: terrains.indexOf('TERRAIN_' + biome), feature: cover ? features.indexOf('FEATURE_' + cover) : 255 };
   };
 }

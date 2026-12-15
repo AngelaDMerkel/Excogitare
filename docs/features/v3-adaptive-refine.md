@@ -23,6 +23,7 @@ Integrate the approved Proposed desktop view. Keep the existing sidebar, Import,
 
 ## Verification
 
+- Review reproduced an imported map with terrain or vegetation beyond the tile byte range. The regression covers indices 254, 255 and 256, compares unsupported definitions with omitted ones, and checks the saved tiles after reimport. All 33 Refine tests passed.
 - All 390 domain and fit tests and 24 rendered checks passed. The 32 Refine tests include regional inference, wrap-aware selection, combined edits, deterministic variations, protected sites, placement legality, stale inputs and file round trips.
 - Chrome checks in `scripts/verify-v3-styles.mjs`, `verify-v3-worlds.mjs` and `verify-v3-layers.mjs` passed. They exercised five desktop sizes and the mobile boundary, click, drag, freehand polygon, Whole map, pinning, exact roll replay, history, failed storage, reload, downloaded bytes, scenario start records, repair isolation and camera stability.
 - The [168-tile example](../images/v3-area-regeneration.jpg) matched the approved map framing and sidebar bounds at 1440×900 and 992×712. Its first two rolls changed 52 and 87 tiles. Both active aliases reproduced those counts. Twelve consecutive rolls followed by twelve undos and redos restored the final download byte for byte. The session-only iteration study retained its own preview controls.
