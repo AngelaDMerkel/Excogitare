@@ -25,9 +25,10 @@
       if(field.warning.hidden===warning)field.warning.hidden=!warning;
       if(field.button.disabled!==field.input.disabled)field.button.disabled=field.input.disabled;
       field.button.classList.toggle('is-experimental',warning);
-      field.button.classList.toggle('is-automatic',field.input.value==='__AUTO__');
+      field.button.classList.toggle('is-automatic',field.input.value==='__AUTO__'||field.input.value==='Keep');
       field.button.setAttribute('aria-label',`${field.label}: ${label}${warning?', experimental':''}`);
-      if(warning)field.button.setAttribute('aria-description',risk(field.kind));else field.button.removeAttribute('aria-description');
+      const description=warning?risk(field.kind):field.input.getAttribute('aria-description');
+      if(description)field.button.setAttribute('aria-description',description);else field.button.removeAttribute('aria-description');
     }
     if(active&&(active.input.disabled||!visible(active)))close();
   }
@@ -50,7 +51,11 @@
   }
   function choose(value){
     const field=active;if(!field||field.input.disabled)return;
-    if(field.input.value!==value){field.input.value=value;field.input.dispatchEvent(new Event('change',{bubbles:true}));}
+    // Choosing a displayed automatic value can explicitly pin it in Refine.
+    if(field.input.value!==value||field.input.hasAttribute('data-reselect')){
+      field.input.value=value;
+      field.input.dispatchEvent(new Event('change',{bubbles:true}));
+    }
     sync();close();if(field.button.isConnected)field.button.focus();
   }
   function render(){

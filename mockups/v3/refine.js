@@ -1,345 +1,526 @@
-/* Approved Refine workspace. Editing and geometry are provided by the shared map domain. */
+/* Refine edits the active map through the same snapshot path as repair. */
 (() => {
-  const design='generate',root=$('refine-panel'),panel=document.querySelector('.panel');
-  document.body.dataset.refineUi='generate';
-  let restoring=false,fieldSerial=0,variation=0;
-  const make=(tag,cls,text)=>{const node=document.createElement(tag);if(cls)node.className=cls;if(cls==='disclosure-mark')node.setAttribute('aria-hidden','true');if(text!==undefined)node.textContent=text;return node;};
-  const paths={undo:'M9 4 3 10l6 6M3 10h10c10 0 10 11 0 11',redo:'m15 4 6 6-6 6m6-6H11C1 10 1 21 11 21',rectangle:'M3 3h18v18H3Z',brush:'m14 3 7 7-9 9-7-7Zm-9 9c-5 4-1 10-4 10 7 1 10-3 6-7',balance:'M12 3v18M4 7h16M4 7l-3 7h6Zm16 0-3 7h6ZM6 21h12',water:'M3 7c4-5 6 5 10 0s6 4 8 0M3 15c4-5 6 5 10 0s6 4 8 0',resource:'m12 3 8 5v8l-8 5-8-5V8Zm-8 5 8 5 8-5m-8 5v8'};
-  const svg=key=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[key]||iconPaths[key]||iconPaths.leaf}"/></svg>`;
-  const layersToRegenerate=[
-    ['landscape','Landscape','Rebuild relief, climate, vegetation and water depth. Keep shorelines, rivers, starts and deposits.'],
-    ['relief','Relief','Reshape hills and mountains while keeping terrain and cover.'],
-    ['biome','Climate','Recalculate land terrain from latitude, rainfall and surrounding geography.'],
-    ['cover','Vegetation','Regrow forest, jungle and marsh where the terrain allows.'],
-    ['water','Water','Change shallow and deep water and sea ice. Keep the shoreline.'],
-    ['resources','Resources','Move existing deposits within the selection, keeping the same types, quantities and opening regions.']
-  ];
-  const categories=[['terrain','Terrain'],['relief','Relief'],['vegetation','Vegetation'],['water','Water'],['resources','Resources'],['starts','Starts']];
-  const actions={
-    terrain:[['grass','Grassland'],['plains','Plains'],['desert','Desert'],['tundra','Tundra'],['snow','Snow']],
-    relief:[['hills','Make hills'],['mountains','Raise mountains'],['flat','Make flat land'],['pass','Lower mountains'],['flatten','Flatten hills'],['crossing','Open a pass']],
-    vegetation:[['woodland','Add woodland'],['jungle','Add jungle'],['thin','Thin woodland'],['marsh','Add marshland'],['drain','Drain marshland'],['oasis','Add oases']],
-    water:[['coast','Shallow water'],['ocean','Deep water'],['freeze','Add sea ice'],['thaw','Remove sea ice'],['flow','Restore river flow']],
-    resources:[['deposit','Place deposit'],['removeDeposit','Remove deposits'],['redistribute','Redistribute deposits']],
-    starts:[['review','Review starting balance']]
+  const rules = window.V3ExistingRules;
+  const geometry = rules.refineGeometry;
+  const root = $('refine-panel');
+  document.body.dataset.refineUi = 'generate';
+
+  function element(tag, css = '', text = '') {
+    const node = document.createElement(tag);
+    node.className = css;
+    node.textContent = text;
+    return node;
+  }
+  const button = (label, css) => element('button', css, label);
+  // Retain the file input and shared map hooks from the base workspace.
+  const legacy = element('div');
+  legacy.hidden = true;
+  legacy.append(...root.childNodes);
+  root.append(legacy);
+  const toolbar = element('div', 'rf-toolbar');
+  const importButton = $('import-map');
+  importButton.textContent = 'Import';
+  importButton.setAttribute('aria-label', 'Import .Civ5Map');
+  const undo = button('Undo', 'rf-history-button'), redo = button('Redo', 'rf-history-button');
+  undo.setAttribute('aria-label', 'Undo edit');
+  redo.setAttribute('aria-label', 'Redo edit');
+  toolbar.append(importButton, undo, redo);
+  const rows = element('div', 'studio-rows');
+  const fields = {};
+  const layerNames = ['Terrain', 'Relief', 'Vegetation', 'Water', 'Resources'];
+  const regionKinds = {
+    'Terrain region': 'terrain', Landmass: 'landmass', Woodland: 'woodland',
+    Highlands: 'highlands', 'Mountain range': 'range', 'River system': 'river', 'Water body': 'water',
   };
-  let intent='adjust',tool='region',scopeValue='selected',savedArea=[],outlinePoints=[],outlining=false,selectDown=null,undoStack=[],redoStack=[],findings=[],pickedIssues=new Set();
-  const editControls=[];
-  const legacy=make('div');legacy.hidden=true;legacy.append(...root.childNodes);root.append(legacy);
-  const toolbar=make('div','rf-toolbar'),importButton=$('import-map'),undo=make('button','rf-history-button'),redo=make('button','rf-history-button');
-  importButton.innerHTML=svg('upload')+'<span>Import</span>';importButton.title='Import .Civ5Map';importButton.setAttribute('aria-label','Import .Civ5Map');
-  for(const [button,key,label] of [[undo,'undo','Undo edit'],[redo,'redo','Redo edit']]){button.type='button';button.innerHTML=svg(key);button.title=label;button.setAttribute('aria-label',label);}toolbar.append(importButton,undo,redo);root.append(toolbar);
-  const area=make('section','rf-section rf-area'),areaHeading=make('div','rf-section-heading'),areaCount=make('span','rf-scope-count');areaHeading.append(make('h3','','Area'),areaCount);area.append(areaHeading);
-  function selectField(label,choices,value,onchange){const row=make('label','rf-field'),select=make('select');select.id=`refine-field-${fieldSerial++}`;select.setAttribute('aria-label',label);for(const [id,title] of choices){const option=make('option','',title);option.value=id;select.append(option);}select.value=value;select.onchange=()=>onchange(select.value);row.append(make('span','',label),select);editControls.push(select);return {row,select};}
-  const scope=selectField('Scope',[['selected','Selected area'],['whole','Whole map']],scopeValue,value=>{scopeValue=value;intent='adjust';outlinePoints=[];outlining=false;if(value==='whole'){savedArea=[...selection];selection=[];selectMode=false;}else{selection=[...savedArea];selectMode=false;}updateSelection();});areaHeading.querySelector('h3').remove();scope.row.classList.add('rf-scope-choice');areaHeading.prepend(scope.row);
-  const tools=make('div','rf-tools'),regionButton=$('select-area'),outlineButton=make('button'),clear=$('clear-area');
-  regionButton.innerHTML=svg('layers')+'Region';regionButton.title='Click a geographic region; Shift adds, Alt removes';outlineButton.type='button';outlineButton.innerHTML=svg('rectangle')+'Outline';outlineButton.title='Click boundary corners; Enter finishes, Escape cancels';outlineButton.setAttribute('aria-pressed','false');clear.textContent='Clear';clear.hidden=false;
-  tools.append(regionButton,outlineButton,clear);area.append(tools);editControls.push(regionButton,outlineButton,clear);
-  const regionType=selectField('Region',[['terrain','Terrain region'],['landmass','Landmass'],['woodland','Woodland'],['highlands','Highlands'],['range','Mountain range'],['river','River system'],['water','Water body']],'terrain',()=>{});regionType.row.classList.add('rf-region-type');area.append(regionType.row);root.append(area);
-  regionButton.onclick=()=>{if(preview)return;tool='region';scopeValue='selected';scope.select.value='selected';selectMode=false;outlining=false;outlinePoints=[];updateSelection();};
-  outlineButton.onclick=()=>{if(preview)return;tool='outline';scopeValue='selected';scope.select.value='selected';selectMode=false;outlining=true;outlinePoints=[];updateSelection();};
-  clear.onclick=()=>{leaveRepair();selection=[];savedArea=[];outlinePoints=[];outlining=false;updateSelection();};
-  let selectionField=null,regionChoice=null,regionHint=null,areaShapeField=null,areaShapeValue='rectangle';
-  function configureSelection(value){
-    if(preview)return;
+  for (const [name, choices] of Object.entries(rules.refineChoices)) {
+    const label = element('label', 'rf-field'), select = element('select');
+    select.id = 'refine-' + name.toLowerCase();
+    select.dataset.refineMenu = '';
+    select.setAttribute('aria-label', name);
+    select.onchange = () => changeField(name, select.value);
+    fields[name] = select;
+    setChoices(name, choices);
+    label.append(element('span', '', name), select);
+    rows.append(label);
+  }
+
+  function setChoices(name, choices) {
+    const select = fields[name];
+    select.replaceChildren(...choices.map(value => new Option(value, value)));
+    if (name === 'Preset') {
+      const custom = new Option('Custom', 'Custom');
+      custom.disabled = true;
+      select.append(custom);
+    } else if (name !== 'Selection') {
+      select.prepend(new Option('Automatic', 'Automatic'));
+    }
+  }
+
+  const checks = element('section', 'rf-section'), checkHead = element('div', 'rf-check-head');
+  const checkButton = button('Check map', 'rf-check-button');
+  const checkResult = element('p', 'rf-check-result', 'Not checked'), issueList = element('div');
+  checkHead.append(element('h3', '', 'Check & repair'), checkButton);
+  checkResult.setAttribute('role', 'status');
+  checks.append(checkHead, checkResult, issueList);
+  root.append(toolbar, rows, checks);
+
+  const footer = element('div', 'refine-footer'), ready = element('div', 'rf-ready');
+  const summary = element('div', 'rf-summary'), note = element('small'), clear = $('clear-area');
+  note.setAttribute('role', 'status');
+  clear.textContent = 'Deselect';
+  const action = button('Regenerate', 'primary');
+  action.id = 'refine-action';
+  summary.append(note, clear);
+  ready.append(summary, action);
+
+  // Only corrections need the original/proposed review and confirmation step.
+  const review = $('preview-bar'), copy = review.querySelector('.preview-copy');
+  const detail = $('preview-detail'), compare = $('compare'), accept = $('accept'), discard = $('discard');
+  const original = button('Original'), proposed = button('Proposed');
+  const comparison = element('div', 'rf-compare'), reviewTop = element('div', 'rf-review-top');
+  const reviewActions = element('div', 'rf-review-actions');
+  compare.hidden = true;
+  accept.textContent = 'Apply';
+  detail.setAttribute('role', 'status');
+  original.onclick = () => { if (!showOriginal) compare.click(); };
+  proposed.onclick = () => { if (showOriginal) compare.click(); };
+  comparison.append(original, proposed);
+  reviewTop.append(copy, comparison);
+  reviewActions.append(discard, accept);
+  review.className = 'refine-review';
+  review.replaceChildren(reviewTop, detail, reviewActions, compare);
+  footer.append(ready, review);
+  document.querySelector('.panel').append(footer);
+
+  let restoring = false, pointer = null, boundary = [];
+  let repairing = false, findings = [], picked = new Set();
+  const undoStack = [], redoStack = [];
+  const busy = () => historyBusy || generationPending || restoring;
+  const locked = () => !!preview || busy();
+  const canSelect = () => mode === 'refine' && !mobileMedia.matches && !locked();
+
+  // One source per selection and settings. A new selection or an explicit
+  // setting change starts a fresh series from the current map.
+  function beginEdit(cells = [], kind = 'Click or drag', method = 'Click or drag', preset = 'Adaptive', overrides = {}) {
+    const source = current.map;
+    const values = rules.resolveRefinement(source, cells, kind, preset, overrides);
+    return { source, cells, kind, method, preset, overrides, values, variation: 0, changed: 0, variants: new WeakSet() };
+  }
+  let edit = beginEdit();
+
+  function displaySettings() {
+    fields.Selection.value = edit.method;
+    const adaptive = edit.preset === 'Adaptive';
+    fields.Preset.value = !adaptive && layerNames.some(key => key in edit.overrides) ? 'Custom' : edit.preset;
+    fields.Preset.toggleAttribute('data-reselect', adaptive && Object.keys(edit.overrides).length > 0);
+    for (const [key, value] of Object.entries(edit.values)) {
+      const select = fields[key], pinned = adaptive && key in edit.overrides;
+      select.options[0].disabled = !pinned;
+      select.value = value;
+      select.toggleAttribute('data-reselect', adaptive && !pinned);
+      select.closest('.rf-field').toggleAttribute('data-pinned', pinned);
+      if (pinned) select.setAttribute('aria-description', 'Pinned. Choose Automatic to follow the selection.');
+      else select.removeAttribute('aria-description');
+    }
+    document.dispatchEvent(new Event('v3:controls-change'));
+  }
+
+  function leaveRepair() {
+    repairing = false;
+    highlight = [];
+  }
+
+  function selectCells(cells, kind, method = edit.method) {
+    pointer = null;
+    boundary = [];
     leaveRepair();
-    tool=value==='region'?'region':value==='tile'?'tile':areaShapeValue==='boundary'?'outline':'rectangle';
-    scopeValue='selected';scope.select.value='selected';selection=[];savedArea=[];outlinePoints=[];outlining=tool==='outline';selectDown=null;selectMode=tool==='rectangle';updateSelection();
+    selection = [...new Set(cells)].sort((a,b) => a-b);
+    edit = beginEdit(selection, kind, method, edit.preset, edit.overrides);
+    displaySettings();
+    updateSelection();
   }
-  if(design==='generate'){
-    selectionField=selectField('Select by',[['region','Geographic region'],['area','Area'],['tile','Single tile']],'region',configureSelection);
-    regionChoice=selectField('Region type',[['terrain','Terrain region'],['landmass','Landmass'],['woodland','Woodland'],['highlands','Highlands'],['range','Mountain range'],['river','River system'],['water','Water body']],regionType.select.value,value=>{regionType.select.value=value;configureSelection('region');});
-    areaShapeField=selectField('Shape',[['rectangle','Rectangle'],['boundary','Custom boundary']],areaShapeValue,value=>{areaShapeValue=value;configureSelection('area');});areaShapeField.row.hidden=true;
-    regionHint=make('p','rf-region-hint');regionHint.id='refine-region-hint';regionChoice.select.setAttribute('aria-describedby',regionHint.id);
-    area.append(selectionField.row,regionChoice.row,areaShapeField.row,regionHint);legacy.append(tools,regionType.row);
-    importButton.textContent='Import';undo.textContent='Undo';redo.textContent='Redo';
-  }
-  const editor=make('section','rf-section rf-local-actions');root.append(editor);
-  const strengthByAction={regenerate:'moderate',modify:'strong'};
-  const operation=selectField('Action',[['regenerate','Regenerate'],['modify','Modify']],'regenerate',value=>{
-    amount.select.value=strengthByAction[value];
-    localSettingsChanged();
-  });
-  const regenerate=selectField('Target',layersToRegenerate,'landscape',localSettingsChanged);
-  const categoryField=selectField('Category',categories,'terrain',category=>{
-    actionField.select.replaceChildren(...actions[category].map(([id,label])=>new Option(label,id)));
-    localSettingsChanged();
-  });
-  const actionField=selectField('Change',actions.terrain,'grass',localSettingsChanged);
-  const resourceField=selectField('Resource',[],'',localSettingsChanged);
-  const amount=selectField('Strength',[['light','Light'],['moderate','Moderate'],['strong','Strong']],'moderate',value=>{
-    strengthByAction[operation.select.value]=value;
-    localSettingsChanged();
-  });
-  const actionHint=make('p','rf-region-hint');
-  editor.append(operation.row,regenerate.row,categoryField.row,actionField.row,resourceField.row,amount.row,actionHint);
-  function refreshResources(){
-    const previous=resourceField.select.value;
-    const choices=current.map.resources.filter((name,id)=>id<255&&name&&window.V3ExistingRules.mapResourceCategory(name)!=='other').sort();
-    const describe=name=>name.replace(/^RESOURCE_/,'').toLowerCase().split('_').map(word=>word.charAt(0).toUpperCase()+word.slice(1)).join(' ');
-    resourceField.select.replaceChildren(...choices.map(name=>new Option(describe(name),name)));
-    if(choices.includes(previous))resourceField.select.value=previous;
-    if(!choices.length)resourceField.select.add(new Option('Unavailable',''));
-  }
-  refreshResources();
-  function leaveRepair(){
-    if(intent==='repair'){intent='adjust';highlight=[];}
-  }
-  function localSettingsChanged(){
+
+  function changeField(name, value) {
+    if (locked()) return;
+    if (name === 'Selection') {
+      const cells = value === 'Whole map' ? current.map.tiles.map((_, i) => i) : [];
+      selectCells(cells, value, value);
+      return;
+    }
     leaveRepair();
+    const preset = name === 'Preset' ? value : edit.preset;
+    const overrides = name === 'Preset' ? {} : { ...edit.overrides };
+    if (name !== 'Preset') {
+      if (value === 'Automatic') delete overrides[name];
+      else overrides[name] = value;
+    }
+    edit = beginEdit(edit.cells, edit.kind, edit.method, preset, overrides);
+    displaySettings();
     sync();
     renderMap();
   }
-  // The shared dropdown adapter replaces the original label after startup.
-  function showField(control,visible){
-    (control.select.closest('.rf-field')||control.row).hidden=!visible;
+
+  clear.onclick = () => {
+    const method = edit.method === 'Whole map' ? 'Click or drag' : edit.method;
+    selectCells([], method, method);
+  };
+
+  function sync() {
+    const disabled = locked();
+    undo.disabled = disabled || !undoStack.length;
+    redo.disabled = disabled || !redoStack.length;
+    importButton.disabled = checkButton.disabled = disabled;
+    rows.inert = issueList.inert = disabled;
+    for (const field of Object.values(fields)) {
+      if (field.disabled !== disabled) field.disabled = disabled;
+    }
+    ready.hidden = !!preview;
+    review.hidden = !preview;
+    original.disabled = proposed.disabled = busy();
+    original.setAttribute('aria-pressed', String(showOriginal));
+    proposed.setAttribute('aria-pressed', String(!showOriginal));
+    accept.disabled = discard.disabled = busy() || !preview;
+    clear.hidden = repairing || !selection.length;
+    clear.disabled = disabled;
+    const n = selection.length;
+    let enabled;
+    if (boundary.length) {
+      note.textContent = `${boundary.length} points · Enter to finish · Esc to cancel`;
+      action.textContent = 'Finish boundary';
+      enabled = boundary.length >= 3;
+    } else if (repairing) {
+      note.textContent = `${picked.size} corrections · whole map`;
+      action.textContent = 'Preview corrections';
+      enabled = picked.size > 0;
+    } else {
+      const values = layerNames.map(k => edit.values[k]);
+      const direct = values.some(v => v !== 'Keep') && !values.includes('Regenerate');
+      action.textContent = direct ? 'Apply edits' : 'Regenerate';
+      note.textContent = n ? `${n} selected${edit.changed ? ' · ' + edit.changed + ' changed' : ''}` : selectionHint();
+      enabled = n > 0 && values.some(v => v !== 'Keep');
+    }
+    action.disabled = disabled || !!pointer || !enabled;
+    document.body.dataset.selectionTool = canSelect() && edit.method !== 'Whole map' ? 'select' : 'none';
   }
-  function localTitle(){
-    if(operation.select.value==='regenerate')return regenerate.select.selectedOptions[0].textContent;
-    if(actionField.select.value==='deposit')return 'Place '+resourceField.select.selectedOptions[0].textContent;
-    return actionField.select.selectedOptions[0].textContent;
+
+  function selectionHint() {
+    switch (edit.method) {
+      case 'Click or drag': return 'Click a region or drag an area';
+      case 'Rectangle': return 'Drag an area on the map';
+      case 'Custom boundary': return 'Trace a boundary or click its corners';
+      case 'Single tile': return 'Click a tile on the map';
+      default: return 'Click a region on the map';
+    }
   }
-  function localHint(){
-    if(operation.select.value==='regenerate')return layersToRegenerate[regenerate.select.selectedIndex][2];
-    const change=actionField.select.value;
-    if(change==='crossing')return 'Select a mountain barrier between two disconnected land areas.';
-    if(change==='flow')return 'Select a complete river system with reversed flow and a single outlet.';
-    if(change==='deposit')return resourceField.select.value?'Place deposits on empty sites. Strong fills every eligible tile.':'No supported resources in this map.';
-    if(change==='removeDeposit')return 'Remove deposits within the selection. Check the count before applying.';
-    if(change==='redistribute')return layersToRegenerate.find(([id])=>id==='resources')[2];
-    if(change==='review')return 'Show the starting balance layer for the whole map.';
-    if(change==='oasis')return 'Select empty, flat desert tiles.';
-    if(change==='marsh')return 'Select empty, flat grassland or plains.';
-    if(categoryField.select.value==='water')return 'Only water tiles are eligible. Land stays in place.';
-    if(categoryField.select.value==='vegetation')return 'Only compatible tiles change. Existing deposits stay in place.';
-    return 'Change eligible land. Incompatible vegetation may be removed. Deposits stay in place.';
+
+  async function roll() {
+    // An undone variation is still a version the user has already seen.
+    // Look it up in retained history without keeping evicted maps alive.
+    const prior = history.filter(world => edit.variants.has(world.map)).map(world => world.map);
+    const result = rules.rollRefinement(edit.source, edit.cells, edit.kind, edit.preset, edit.overrides,
+      edit.variation + 1, current.map, prior);
+    if (!result.changed.length) {
+      toast(result.effect || 'No suitable changes here. Try a larger selection.');
+      return;
+    }
+    const next = { ...edit, variation: edit.variation + 1, changed: result.changed.length };
+    const title = action.textContent === 'Regenerate' ? 'Regenerated region' : 'Edited region';
+    if (!await commitRefinement(result.map, title, next)) return;
+    if (result.removedFeatures || result.removedResources) {
+      const removals = [[result.removedFeatures,'feature'], [result.removedResources,'deposit']]
+        .filter(([n]) => n).map(([n,label]) => n + ' ' + label + (n===1?'':'s'));
+      toast('Removed ' + removals.join(' and ') + '. Undo restores the previous map.');
+    }
   }
-  if(design==='generate'){
-    const clearRow=make('div','rf-local-clear');clear.textContent='Clear selection';clearRow.append(clear);editor.append(clearRow);
-    for(const control of editControls)if(control.closest('.rf-field')&&!legacy.contains(control)&&control!==scope.select)control.dataset.refineMenu='';
+
+  action.onclick = async () => {
+    if (!canSelect() || pointer) return;
+    if (boundary.length) return finishBoundary();
+    if (repairing) return previewCorrections();
+    if (!edit.cells.length) return;
+    try { await roll(); } catch (error) { toast(error.message); }
+  };
+
+  function remember(stack, world, state) {
+    stack.push({ world, edit:state });
+    if (stack.length >= HISTORY_LIMIT) stack.shift();
   }
-  const checks=make('section','rf-section'),checkHead=make('div','rf-check-head'),checkButton=make('button','rf-check-button','Check map'),checkResult=make('p','rf-check-result','Not checked'),issueList=make('div'),repairButton=make('button','rf-repair-preview','Preview corrections'),balance=make('button','rf-balance');
-  checkButton.type='button';repairButton.type='button';balance.type='button';repairButton.hidden=true;checkHead.append(make('h3','','Check & repair'),checkButton);balance.innerHTML=svg('balance')+'<span>Review starting balance</span>'+svg('chevron');checks.append(checkHead,checkResult,issueList,repairButton);root.append(checks);
-  const globalDraft={climate:'unchanged',relief:'unchanged',vegetation:'unchanged',resources:'unchanged',strength:'moderate'};
-  const globalBox=make('details','rf-extent rf-global'),localBox=make('details','rf-extent rf-local'),globalSummary=make('summary'),localSummary=make('summary'),globalStatus=make('span','rf-extent-note','Whole map'),globalBody=make('div','rf-global-fields'),localBody=make('div','rf-local-body');
-  globalBox.name=localBox.name='refine-extent';localBox.open=true;
-  globalSummary.append(make('span','','Global changes'),globalStatus,make('span','disclosure-mark','⌄'));localSummary.append(make('span','','Local refinement'),areaCount,make('span','disclosure-mark','⌄'));
-  globalBox.append(globalSummary,globalBody);localBox.append(localSummary,localBody);root.insertBefore(globalBox,area);root.insertBefore(localBox,area);localBody.append(area,editor);legacy.append(scope.row);areaHeading.hidden=true;
-  const globalChoices=[
-    ['climate','Climate',[['unchanged','Unchanged'],['cooler','Cooler'],['warmer','Warmer'],['drier','Drier'],['wetter','Wetter']]],
-    ['relief','Relief',[['unchanged','Unchanged'],['flatter','Flatter'],['rugged','More rugged'],['lower','Lower peaks']]],
-    ['vegetation','Vegetation',[['unchanged','Unchanged'],['sparser','Sparser'],['denser','Denser']]],
-    ['resources','Resources',[['unchanged','Unchanged'],['fewer','Fewer deposits'],['more','More deposits'],['redistribute','Redistribute']]],
-    ['strength','Strength',[['light','Light'],['moderate','Moderate'],['strong','Strong']]]
-  ];
-  for(const [key,label,choices] of globalChoices){const field=selectField(label,choices,globalDraft[key],value=>{globalDraft[key]=value;intent='adjust';sync();});field.select.setAttribute('aria-label',`Global ${label.toLowerCase()}`);if(design==='generate')field.select.dataset.refineMenu='';globalBody.append(field.row);}
-  function activateExtent(whole){
-    if(preview)return;
-    if(whole&&scopeValue!=='whole'){savedArea=[...selection];selection=[];}
-    else if(!whole&&scopeValue!=='selected')selection=savedArea.filter(i=>i<current.map.tiles.length);
+
+  function accepted(before, world, next) {
+    remember(undoStack, before, edit);
+    redoStack.length = 0;
+    if (next) next.variants.add(world.map);
+    edit = next ?? beginEdit(edit.cells, edit.kind, edit.method, edit.preset, edit.overrides);
+    displaySettings();
+    sync();
+  }
+
+  async function restore(from, to, reason) {
+    if (locked() || !from.length) return;
+    const entry = from.at(-1);
+    let world = entry.world, retained = history.includes(world);
+    restoring = true;
+    busyHistory(true);
+    try {
+      if (retained && historyStore && world.historyId) retained = await historyStore.select(world.historyId);
+      if (!retained) {
+        // A bookmarked map or many later rolls may have evicted an undo target.
+        world = { ...world, uid:++serial, change:'Restored ' + (world.change || 'map') };
+        busyHistory(false);
+        if (!await addSnapshot(world)) return;
+      }
+      from.pop();
+      remember(to, current, edit);
+      edit = entry.edit;
+      selection = edit.cells;
+      setCurrent(world, { reason, keepSelection:true, keepView:true, remember:false });
+      displaySettings();
+    } catch {
+      toast('Could not restore this edit. The accepted map is unchanged.');
+    } finally {
+      restoring = false;
+      busyHistory(false);
+    }
+  }
+  undo.onclick = () => restore(undoStack,redoStack,'undo');
+  redo.onclick = () => restore(redoStack,undoStack,'redo');
+
+  function worldChanged(before, world, options={}) {
+    pointer = null;
+    boundary = [];
     leaveRepair();
-    scopeValue=whole?'whole':'selected';scope.select.value=scopeValue;outlinePoints=[];outlining=false;selectMode=false;updateSelection();
-  }
-  globalSummary.addEventListener('click',()=>{if(!globalBox.open&&scopeValue!=='whole')activateExtent(true);});localSummary.addEventListener('click',()=>{if(!localBox.open&&scopeValue!=='selected')activateExtent(false);});
-  globalBox.addEventListener('toggle',()=>{if(globalBox.open&&scopeValue!=='whole')activateExtent(true);});localBox.addEventListener('toggle',()=>{if(localBox.open&&scopeValue!=='selected')activateExtent(false);});
-  function globalChanges(){return Object.keys(globalDraft).filter(key=>key!=='strength'&&globalDraft[key]!=='unchanged');}
-  const footer=make('div','refine-footer'),ready=make('div','rf-ready'),readyNote=make('small'),previewButton=make('button','primary','Preview changes');previewButton.type='button';ready.append(readyNote,previewButton);
-  const review=$('preview-bar');review.className='refine-review';const copy=review.querySelector('.preview-copy'),compare=$('compare'),discard=$('discard'),accept=$('accept'),compareControls=make('div','rf-compare'),original=make('button','','Original'),proposed=make('button','','Proposed'),reviewTop=make('div','rf-review-top'),reviewActions=make('div','rf-review-actions');
-  const detailLine=$('preview-detail'),reroll=make('button','','Try another');
-  reroll.id='regenerate-again';reroll.type='button';reroll.onclick=()=>propose(true);
-  original.type=proposed.type='button';compare.hidden=true;
-  compareControls.append(original,proposed);reviewTop.append(copy,compareControls);reviewActions.append(discard,reroll,accept);
-  detailLine.setAttribute('role','status');
-  review.replaceChildren(reviewTop,detailLine,reviewActions,compare);footer.append(ready,review);panel.append(footer);
-  original.onclick=()=>{if(preview&&!showOriginal)compare.click();sync();};proposed.onclick=()=>{if(preview&&showOriginal)compare.click();sync();};
-  if(design==='generate')accept.textContent='Apply';
-  function worldChanged(before,world,options={}){
-    outlinePoints=[];outlining=false;selectDown=null;intent='adjust';findings=[];pickedIssues.clear();issueList.replaceChildren();repairButton.hidden=true;checkResult.textContent='Not checked';checkResult.classList.remove('has-issues');
-    if(before!==world&&!['refine','undo','redo'].includes(options.reason)){
-      undoStack=[];redoStack=[];savedArea=[];variation=0;
-      refreshResources();
+    findings = [];
+    picked.clear();
+    issueList.replaceChildren();
+    checkResult.textContent = 'Not checked';
+    checkResult.classList.remove('has-issues');
+    if (!['refine','undo','redo'].includes(options.reason)) {
+      undoStack.length = redoStack.length = 0;
+      setChoices('Resources', rules.refineResources(world.map));
+      edit = beginEdit();
+      displaySettings();
     }
     sync();
   }
-  function accepted(before){undoStack.push(before);if(undoStack.length>=HISTORY_LIMIT)undoStack.shift();redoStack=[];sync();}
-  async function restore(from,to,reason){
-    if(guardPreview()||restoring||!from.length)return;
-    const target=from[from.length-1];let restored=target,retained=history.includes(target);
-    restoring=true;sync();
-    try{
-      if(retained&&historyStore&&target.historyId){busyHistory(true);try{retained=await historyStore.select(target.historyId);}finally{busyHistory(false);}}
-      if(!retained){restored={...target,uid:++serial,change:`Restored ${target.change||'map'}`};if(!await addSnapshot(restored))return;}
-      from.pop();to.push(current);if(to.length>=HISTORY_LIMIT)to.shift();
-      setCurrent(restored,{reason,keepSelection:true,keepView:true,remember:false});
-    }catch{toast('Could not restore this edit. The accepted map is unchanged.');}
-    finally{restoring=false;sync();}
-  }
-  undo.onclick=()=>restore(undoStack,redoStack,'undo');redo.onclick=()=>restore(redoStack,undoStack,'redo');
-  function reviewBalance(){const select=document.querySelector('.layer-view-picker select');if(select.querySelector('[value=balance]').disabled){toast('This map needs at least two valid player starts.');return;}select.value='balance';select.dispatchEvent(new Event('change',{bubbles:true}));}
-  balance.onclick=reviewBalance;
-  function sync(){
-    if(!previewButton)return;
-    const busy=historyBusy||generationPending||restoring;
-    const whole=scopeValue==='whole',globalCount=globalChanges().length;areaCount.textContent=`${whole?savedArea.length:selection.length} tile${(whole?savedArea.length:selection.length)===1?'':'s'}`;globalStatus.textContent=globalCount?`${globalCount} change${globalCount===1?'':'s'}`:'Whole map';scope.select.value=scopeValue;clear.hidden=!selection.length;
-    if(selectionField){selectionField.select.value=tool==='region'?'region':tool==='tile'?'tile':'area';regionChoice.select.value=regionType.select.value;areaShapeField.select.value=areaShapeValue;(regionChoice.select.closest('.rf-field')||regionChoice.row).hidden=tool!=='region';(areaShapeField.select.closest('.rf-field')||areaShapeField.row).hidden=!['rectangle','outline'].includes(tool);selectMode=mode==='refine'&&!mobileMedia.matches&&!whole&&tool==='rectangle'&&!preview&&!busy;document.querySelector('#map-stage').classList.toggle('selecting',selectMode);}
-    if(regionHint){regionHint.hidden=whole||!!preview;
-      regionHint.textContent=tool==='rectangle'?'Drag across the map to select a rectangle.':
-        tool==='outline'?'Click corners, then finish the boundary. Backspace removes the last corner.':
-        tool==='tile'?'Click a tile to target it.':
-        {terrain:'Click a tile to select its connected terrain.',landmass:'Click land to select the whole landmass.',woodland:'Click forest or jungle to select its connected area.',highlands:'Click hills or mountains to select their connected area.',range:'Click a peak to select connected mountains.',river:'Click a river bank to select the connected system.',water:'Click water to select the whole water body.'}[regionType.select.value];}
-    regionButton.setAttribute('aria-pressed',String(!whole&&tool==='region'));outlineButton.setAttribute('aria-pressed',String(!whole&&tool==='outline'));regionType.row.hidden=whole||tool!=='region';document.body.dataset.selectionTool=mode==='refine'&&!whole?tool:'none';
-    for(const control of editControls)control.disabled=!!preview||busy;editor.inert=!!preview||busy;area.inert=!!preview||busy;issueList.inert=!!preview||busy;globalBox.inert=!!preview||busy;localBox.inert=!!preview||busy;
-    const generating=operation.select.value==='regenerate';
-    const action=generating?regenerate.select.value:actionField.select.value;
-    showField(regenerate,generating);
-    showField(categoryField,!generating);
-    showField(actionField,!generating&&actions[categoryField.select.value].length>1);
-    showField(resourceField,action==='deposit');
-    showField(amount,!['review','flow','crossing'].includes(action)&&tool!=='tile');
-    actionHint.textContent=localHint();
-    resourceField.select.disabled=busy||!!preview||!resourceField.select.value;
-    undo.disabled=!!preview||busy||!undoStack.length;redo.disabled=!!preview||busy||!redoStack.length;importButton.disabled=!!preview||busy;checkButton.disabled=!!preview||busy;repairButton.disabled=!!preview||busy||!pickedIssues.size;
-    ready.hidden=!!preview;review.hidden=!preview;
-    reroll.hidden=preview?.kind!=='regenerate';
-    original.disabled=proposed.disabled=busy;
-    accept.disabled=discard.disabled=reroll.disabled=busy||!preview;
-    let enabled=true;
-    if(outlining){
-      previewButton.textContent='Finish boundary';
-      readyNote.textContent=`${outlinePoints.length} points · Enter to finish · Esc to cancel`;
-      enabled=outlinePoints.length>=3;
-    }else if(intent==='repair'){
-      previewButton.textContent='Preview corrections';
-      readyNote.textContent=`${pickedIssues.size} corrections · whole map`;
-      enabled=pickedIssues.size>0;
-    }else if(whole){
-      previewButton.textContent='Preview global changes';
-      readyNote.textContent=globalCount?`${globalCount} setting${globalCount===1?'':'s'} · entire map`:'Choose a global change';
-      enabled=globalCount>0;
-    }else if(action==='review'){
-      previewButton.textContent='Review balance';
-      readyNote.textContent='Compare current opening regions';
-    }else{
-      previewButton.textContent=generating?'Preview regeneration':'Preview local changes';
-      const pair=action==='resources'||action==='redistribute';
-      enabled=selection.length>=(pair?2:1)&&(action!=='deposit'||!!resourceField.select.value);
-      readyNote.textContent=!selection.length?
-        {tile:'Click a tile on the map',rectangle:'Drag an area on the map',region:'Click a region on the map',outline:'Click the first boundary corner'}[tool]:
-        pair&&selection.length<2?'Select at least two tiles to move deposits':
-        `${localTitle()} · ${selection.length} selected tile${selection.length===1?'':'s'}`;
-    }
-    previewButton.disabled=busy||!enabled;
-    original.setAttribute('aria-pressed',String(showOriginal));proposed.setAttribute('aria-pressed',String(!showOriginal));
-  }
-  function previewResult(result,title,kind='tweak'){
-    const detail=[];
-    if(result.effect)detail.push(result.effect);
-    for(const [n,item,verb] of [[result.removedFeatures,'feature','removed'],[result.removedResources,'deposit','removed'],
-      [result.movedResources,'deposit','moved'],[result.addedResources,'deposit','added'],[result.affectedOpenings,'start','nearby']]){
-      if(n)detail.push(`${n} ${item}${n===1?'':'s'} ${verb}`);
-    }
-    if(result.skipped)detail.push(`${result.skipped} skipped`);
-    startPreview(result.map,title,detail.join(' · '),kind,result);
-  }
-  function sameVariation(result,previous){
-    return previous&&result.changed.length===previous.changed.length&&result.changed.every(i=>{
-      const a=result.map.tiles[i],b=previous.map.tiles[i];
-      return a.terrain===b.terrain&&a.elevation===b.elevation&&a.feature===b.feature&&
-        a.resource===b.resource&&a.resourceAmount===b.resourceAmount;
-    });
-  }
-  function propose(retry=false){
-    if(restoring||generationPending||historyBusy)return;
-    if(retry){
-      if(preview?.kind!=='regenerate'||preview.source!==current)return;
-    }else if(guardPreview())return;
-    const strength=tool==='tile'?'strong':amount.select.value;
-    try{
-      if(operation.select.value==='modify'){
-        let action=actionField.select.value;
-        if(action==='review'){reviewBalance();return;}
-        if(action==='deposit')action='deposit:'+resourceField.select.value;
-        const result=window.V3ExistingRules.refineLocal(current.map,action,selection,strength);
-        if(!result.changed.length&&!result.effect)result.effect='No eligible tiles changed. Try another selection or change.';
-        previewResult(result,localTitle(),'local');
-        return;
+
+  // Corrections always operate on the explicit set of ticked findings, never
+  // on a stale local selection. Any new selection leaves correction mode.
+  function checkRefine() {
+    if (guardPreview()) return;
+    cancelPointer();
+    boundary = [];
+    findings = rules.inspect(current.map);
+    picked = new Set(findings.slice(0,100).map(f => f.id));
+    repairing = findings.length > 0;
+    issueList.replaceChildren();
+    checkResult.textContent = findings.length > 100 ? `${findings.length} findings · first 100 shown` :
+      findings.length ? `${findings.length} findings across the map` : 'No supported placement issues';
+    checkResult.classList.toggle('has-issues', repairing);
+    const groups = { relief:'Terrain', feature:'Features', resource:'Resources', wonder:'Wonders' };
+    for (const [key, label] of Object.entries(groups)) {
+      const group = findings.slice(0,100).filter(f => f.id.startsWith(key + '-'));
+      if (!group.length) continue;
+      const details = element('details','rf-issue-group'), heading = element('summary');
+      heading.append(element('span','',label),element('span','issue-total',group.length),element('span','disclosure-mark'));
+      details.append(heading);
+      for (const issue of group) {
+        const row = element('div','rf-issue'), input = element('input'), locate = button('');
+        input.type = 'checkbox';
+        input.checked = true;
+        input.setAttribute('aria-label', 'Correct ' + issue.title);
+        input.onchange = () => {
+          repairing = true;
+          if (input.checked) picked.add(issue.id);
+          else picked.delete(issue.id);
+          highlight = findings.filter(f => picked.has(f.id)).map(f => f.index);
+          renderMap();
+          sync();
+        };
+        const x = issue.index % current.map.width, y = Math.floor(issue.index / current.map.width);
+        locate.append(element('span','',issue.detail),element('small','',`${x}, ${y} · ${issue.action}`));
+        locate.onclick = () => { highlight = [issue.index]; renderMap(); };
+        row.append(input, locate);
+        details.append(row);
       }
-      // A retry starts with the accepted map. A tiny selection may have
-      // only one legal result. Keep the existing preview in that case.
-      const target=regenerate.select.value;
-      const attempts=selection.length<128?5:2;
-      let result;
-      for(let n=0;n<attempts;n++){
-        result=window.V3ExistingRules.regenerateArea(current.map,selection,target,strength,++variation);
-        if(!result.changed.length||sameVariation(result,preview))continue;
-        previewResult(result,`${localTitle()} · Roll ${variation}`,'regenerate');
-        return;
-      }
-      toast(retry?'No different result found. The current preview is still available.':
-        result.effect||(target==='resources'?'Select deposits and compatible empty tiles in the same region.':'No eligible tiles changed. Try a larger area or another layer.'));
-    }catch(error){toast(error.message);}
+      issueList.append(details);
+    }
+    highlight = findings.map(f => f.index);
+    sync();
+    checks.scrollIntoView({block:'nearest'});
+    renderMap();
   }
-  function proposeGlobal(){
-    if(guardPreview()||restoring||!globalChanges().length)return;
-    try{previewResult(window.V3ExistingRules.refineGlobal(current.map,globalDraft),'Global changes');}
-    catch(error){toast(error.message);}
+  checkButton.onclick = checkRefine;
+
+  function previewCorrections() {
+    if (!picked.size) return;
+    const ids = [...picked];
+    const map = rules.repair(current.map, ids);
+    const cells = [...new Set(findings.filter(f => picked.has(f.id)).map(f => f.index))];
+    const removed = ids.filter(id => !id.startsWith('relief-')).length;
+    startPreview(map, 'Terrain corrections', removed + ' removals', 'repair', rules.reviewEdit(current.map, map, cells));
   }
-  previewButton.onclick=()=>outlining?finishBoundary():intent==='repair'?repairButton.click():scopeValue==='whole'?proposeGlobal():propose();
-  function checkRefine(){if(guardPreview())return;outlinePoints=[];outlining=false;findings=window.V3ExistingRules.inspect(current.map);pickedIssues=new Set(findings.slice(0,100).map(f=>f.id));intent=findings.length?'repair':'adjust';renderChecks();checks.scrollIntoView({block:'nearest'});highlight=findings.map(f=>f.index);renderMap();};checkButton.onclick=checkRefine;
-  function renderChecks(){issueList.replaceChildren();checkResult.textContent=findings.length>100?`${findings.length} findings · first 100 shown`:findings.length?`${findings.length} findings across the map`:'No supported placement issues';checkResult.classList.toggle('has-issues',!!findings.length);repairButton.hidden=true;
-    const groups=[['relief','Terrain'],['feature','Features'],['resource','Resources'],['wonder','Wonders']];for(const [key,label] of groups){const group=findings.slice(0,100).filter(f=>f.id.startsWith(key));if(!group.length)continue;const details=make('details','rf-issue-group'),summary=make('summary');summary.append(make('span','',label),make('span','issue-total',String(group.length)),make('span','disclosure-mark','⌄'));details.append(summary);for(const finding of group){const row=make('div','rf-issue'),input=make('input'),button=make('button');input.type='checkbox';input.checked=pickedIssues.has(finding.id);input.setAttribute('aria-label',`Correct ${finding.title}`);input.onchange=()=>{intent='repair';if(input.checked)pickedIssues.add(finding.id);else pickedIssues.delete(finding.id);highlight=findings.filter(f=>pickedIssues.has(f.id)).map(f=>f.index);renderMap();sync();};button.type='button';button.append(make('span','',finding.detail),make('small','',`${finding.index%current.map.width}, ${Math.floor(finding.index/current.map.width)} · ${finding.action}`));button.onclick=()=>{highlight=[finding.index];renderMap();};row.append(input,button);details.append(row);}issueList.append(details);}sync();}
-  repairButton.onclick=()=>{if(guardPreview()||!pickedIssues.size)return;const ids=[...pickedIssues],map=window.V3ExistingRules.repair(current.map,ids);
-    const scope=[...new Set(findings.filter(f=>pickedIssues.has(f.id)).map(f=>f.index))];
-    startPreview(map,'Terrain corrections',`${ids.filter(id=>!id.startsWith('relief-')).length} removals`,'repair',window.V3ExistingRules.reviewEdit(current.map,map,scope));};
-  const regions=window.V3ExistingRules.refineGeometry;
-  function mapPoint(event){const r=canvas.getBoundingClientRect();return {x:(event.clientX-r.left-view.x)/view.zoom,y:(event.clientY-r.top-view.y)/view.zoom};}
-  const hitTest=event=>regions.tileAtPoint(current.map,mapPoint(event));
-  function finishBoundary(){
-    if(outlinePoints.length<3)return;
-    const cells=regions.polygon(current.map,outlinePoints);if(!cells.length){toast('This boundary contains no tile centres. Adjust it or press Escape.');return;}
-    selection=cells;savedArea=[...selection];outlinePoints=[];outlining=false;updateSelection();
+
+  function mapPoint(event) {
+    const r = canvas.getBoundingClientRect();
+    return { x:(event.clientX-r.left-view.x)/view.zoom, y:(event.clientY-r.top-view.y)/view.zoom };
   }
-  canvas.addEventListener('pointerdown',event=>{if(mode==='refine'&&!mobileMedia.matches&&scopeValue==='selected'&&!preview&&!historyBusy&&!generationPending&&!restoring)selectDown={x:event.clientX,y:event.clientY};});
-  canvas.addEventListener('pointerup',event=>{
-    if(!selectDown)return;const moved=Math.hypot(event.clientX-selectDown.x,event.clientY-selectDown.y);selectDown=null;if(preview||historyBusy||generationPending||restoring||mode!=='refine'||scopeValue!=='selected')return;
-    if(tool==='rectangle'){savedArea=[...selection];updateSelection();return;}if(moved>4)return;
-    const index=hitTest(event);if(index===null)return;
-    if(tool==='tile'){selection=[index];savedArea=[index];updateSelection();return;}
-    if(tool==='outline'){leaveRepair();if(!outlining){outlinePoints=[];outlining=true;}outlinePoints.push(mapPoint(event));sync();renderMap();return;}
-    const cells=regions.connected(current.map,index,regionType.select.value);if(!cells.length){toast(`Choose a ${regionType.select.selectedOptions[0].textContent.toLowerCase()} tile.`);return;}
-    if(event.shiftKey)selection=[...new Set([...selection,...cells])];else if(event.altKey){const removed=new Set(cells);selection=selection.filter(i=>!removed.has(i));}else selection=cells;
-    savedArea=[...selection];updateSelection();
+  const hitTest = event => geometry.tileAtPoint(current.map, mapPoint(event));
+
+  function finishBoundary() {
+    const cells = geometry.polygon(current.map, boundary);
+    if (!cells.length) { toast('Draw around at least one tile centre.'); return; }
+    selectCells(cells, 'Custom boundary');
+  }
+
+  // Capture selection gestures before the workspace starts panning. A
+  // middle-button drag or a drag starting off the map still pans the view.
+  function startSelection(event) {
+    if (!canSelect() || event.button !== 0 || edit.method === 'Whole map') return false;
+    if (pointer) return true;
+    const index = hitTest(event);
+    if (index === null) return false;
+    window.V3Layers?.hideInspector();
+    canvas.setPointerCapture(event.pointerId);
+    pointer = { id:event.pointerId, index, x:event.clientX, y:event.clientY, moved:false,
+      points:edit.method === 'Custom boundary' ? [mapPoint(event)] : null };
+    sync();
+    return true;
+  }
+
+  canvas.addEventListener('pointermove', event => {
+    if (!pointer || pointer.id !== event.pointerId) return;
+    if (!pointer.moved && Math.hypot(event.clientX-pointer.x,event.clientY-pointer.y) < 4) return;
+    pointer.moved = true;
+    if (pointer.points) {
+      const p = mapPoint(event), last = pointer.points.at(-1);
+      if (Math.hypot(p.x-last.x,p.y-last.y)*view.zoom < 2) return;
+      pointer.points.push(p);
+    } else if (edit.method === 'Click or drag' || edit.method === 'Rectangle') {
+      const end = hitTest(event);
+      if (end === null || pointer.last === end) return;
+      pointer.last = end;
+      selection = geometry.rectangle(current.map, pointer.index, end);
+    } else return;
+    renderMap();
   });
-  for(const type of ['pointercancel','lostpointercapture'])canvas.addEventListener(type,()=>{selectDown=null;});
-  canvas.addEventListener('keydown',event=>{if(!outlining)return;if(event.key==='Enter'){event.preventDefault();finishBoundary();}else if(event.key==='Escape'){event.preventDefault();outlinePoints=[];outlining=false;sync();renderMap();}else if(event.key==='Backspace'){event.preventDefault();outlinePoints.pop();sync();renderMap();}});
-  function drawSelection(context,map){
-    if((preview&&!['local','regenerate'].includes(preview.kind))||mobileMedia.matches||mode!=='refine'||!selection.length)return;
-    const selected=new Set(selection);context.fillStyle='#d9b67832';context.strokeStyle='#6c7050';context.lineWidth=1.5/view.zoom;
-    for(const index of selected){
-      const point=center(map,index);
-      if(!preview){hex(context,point.x,point.y);context.fill();}
+
+  function cancelPointer() {
+    if (!pointer) return;
+    pointer = null;
+    selection = edit.cells;
+    sync();
+    renderMap();
+  }
+  canvas.addEventListener('pointercancel', cancelPointer);
+  canvas.addEventListener('lostpointercapture', cancelPointer);
+  canvas.addEventListener('pointerup', event => {
+    if (!pointer || pointer.id !== event.pointerId) return;
+    if (!canSelect()) { cancelPointer(); return; }
+    const { index, moved, points:trace, last } = pointer;
+    const end = hitTest(event) ?? last ?? index;
+    pointer = null;
+    selection = edit.cells;
+    if (trace) {
+      leaveRepair();
+      if (moved) {
+        const cells = geometry.polygon(current.map, [...trace,mapPoint(event)]);
+        if (cells.length) { selectCells(cells,'Custom boundary'); return; }
+        toast('Trace around at least one tile centre.');
+      } else boundary.push(mapPoint(event));
+      sync();
+      renderMap();
+      return;
+    }
+    let cells, kind = edit.method;
+    const map = current.map;
+    if (kind === 'Rectangle' || (kind === 'Click or drag' && moved)) {
+      cells = geometry.rectangle(map,index,end);
+      kind = 'Rectangle';
+    } else if (kind === 'Single tile') cells = [end];
+    else if (kind === 'Click or drag') ({ kind, cells } = geometry.automaticRegion(map,index));
+    else cells = geometry.connected(map,index,regionKinds[kind]);
+    if (!cells.length) {
+      toast('Choose a matching region on the map.');
+      sync();
+      return;
+    }
+    if (kind !== 'Single tile' && event.shiftKey) cells = [...edit.cells,...cells];
+    else if (kind !== 'Single tile' && event.altKey) {
+      const removed = new Set(cells);
+      cells = edit.cells.filter(i => !removed.has(i));
+    }
+    selectCells(cells,kind);
+  });
+  canvas.addEventListener('keydown', event => {
+    if (!boundary.length || !canSelect()) return;
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      if (boundary.length >= 3) finishBoundary();
+      return;
+    }
+    if (!['Escape','Backspace'].includes(event.key)) return;
+    event.preventDefault();
+    if (event.key === 'Escape') boundary = [];
+    else boundary.pop();
+    sync();
+    renderMap();
+  });
+
+  function drawSelection(context,map) {
+    if (preview || mobileMedia.matches || mode !== 'refine' || !selection.length) return;
+    const selected = new Set(selection);
+    context.fillStyle = '#d9b67832';
+    context.strokeStyle = '#6c7050';
+    context.lineWidth = 1.5/view.zoom;
+    for (const index of selected) {
+      const point = center(map,index);
+      hex(context,point.x,point.y);
+      context.fill();
       context.beginPath();
-      for(let edge=0;edge<6;edge++){
-        if(selected.has(regions.neighbor(map,index,edge)))continue;
-        const a=points[edge],b=points[(edge+1)%6];
-        context.moveTo(point.x+a[0],point.y+a[1]);context.lineTo(point.x+b[0],point.y+b[1]);
+      for (let edge=0;edge<6;edge++) {
+        if (selected.has(geometry.neighbor(map,index,edge))) continue;
+        const a=points[edge], b=points[(edge+1)%6];
+        context.moveTo(point.x+a[0],point.y+a[1]);
+        context.lineTo(point.x+b[0],point.y+b[1]);
       }
       context.stroke();
     }
   }
-  function drawBoundary(context){
-    if(mode!=='refine'||mobileMedia.matches||preview||!outlinePoints.length)return;
-    context.save();context.strokeStyle='#252c40';context.lineWidth=1.5/view.zoom;context.setLineDash([4/view.zoom,3/view.zoom]);context.beginPath();outlinePoints.forEach((p,i)=>i?context.lineTo(p.x,p.y):context.moveTo(p.x,p.y));if(outlinePoints.length>2)context.closePath();context.stroke();context.setLineDash([]);for(const p of outlinePoints){context.beginPath();context.arc(p.x,p.y,3/view.zoom,0,Math.PI*2);context.fillStyle='#fffdf9';context.fill();context.stroke();}context.restore();
-  }
-  function selectionChanged(){
-    if(mode==='refine'&&scopeValue==='selected'&&!preview&&!mobileMedia.matches){
-      if(selection.length)leaveRepair();
-      savedArea=[...selection];
+  function drawBoundary(context) {
+    const path = pointer?.points || boundary;
+    if (mode!=='refine' || mobileMedia.matches || preview || !path.length) return;
+    context.save();
+    context.strokeStyle='#252c40';
+    context.lineWidth=1.5/view.zoom;
+    context.setLineDash([4/view.zoom,3/view.zoom]);
+    context.beginPath();
+    for (const p of path) context.lineTo(p.x,p.y);
+    if (path.length>2) context.closePath();
+    context.stroke();
+    context.setLineDash([]);
+    if (!pointer) for (const p of boundary) {
+      context.beginPath();
+      context.arc(p.x,p.y,3/view.zoom,0,Math.PI*2);
+      context.fillStyle='#fffdf9';
+      context.fill();
+      context.stroke();
     }
-    sync();
+    context.restore();
   }
-  document.addEventListener('v3-workspace-change',()=>{outlinePoints=[];outlining=false;selectDown=null;if(mode==='refine'&&scopeValue==='selected')selection=savedArea.filter(i=>i<current.map.tiles.length);sync();renderMap();});
-  window.V3Refine={sync,worldChanged,accepted,selectionChanged,drawSelection,drawBoundary,hitTest,check:checkRefine};
+  function resumeSelection() {
+    pointer = null;
+    boundary = [];
+    selection = mode==='refine' && !mobileMedia.matches ? edit.cells : [];
+  }
+  document.addEventListener('v3-workspace-change',()=>{
+    resumeSelection();
+    sync();
+    renderMap();
+  });
+  window.V3Refine = { sync, worldChanged, accepted, selectionChanged:sync, resumeSelection, startSelection, selectCells,
+    drawSelection, drawBoundary, hitTest, check:checkRefine };
+  setChoices('Resources',rules.refineResources(current.map));
+  displaySettings();
   document.dispatchEvent(new Event('v3:refine-ready'));
   sync();
 })();

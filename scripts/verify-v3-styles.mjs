@@ -86,7 +86,9 @@ async function checkQuietControls() {
   await click('#setting-options [data-value="4"]');
   await click('#refine-tab');
   await settle();
-  await openRow('.select-trigger[aria-label^="Select by:"]');
+  await openRow('#menu-refine-selection');
+  await page.keyboard.press('Escape');
+  await openRow('#menu-refine-preset');
   await page.keyboard.press('Escape');
   await click('#layers-button');
   await settle();
@@ -149,6 +151,22 @@ try {
     await settle();
     assert.deepEqual(await frame(), standard);
     assert.equal(await page.locator('#menu-generation-style').isVisible(), false);
+    assert.deepEqual(await page.locator('#refine-panel .studio-rows label').allTextContents(),
+      ['Selection', 'Preset', 'Terrain', 'Relief', 'Vegetation', 'Water', 'Resources', 'Strength']);
+    assert.equal(await page.locator('#refine-selection').inputValue(), 'Click or drag');
+    assert.equal(await page.locator('#refine-preset').inputValue(), 'Adaptive');
+    assert.equal(await page.locator('#refine-panel details:visible').count(), 0);
+    const action = page.locator('.rf-ready button.primary');
+    assert.equal(await action.innerText(), 'Regenerate');
+    assert.ok(await action.isDisabled(), 'Opening Refine must not preselect an area');
+    const selection = await page.locator('#menu-refine-selection').boundingBox();
+    const strength = await page.locator('#menu-refine-strength').boundingBox();
+    const footer = await page.locator('.refine-footer').boundingBox();
+    for (const field of [selection, strength]) {
+      assert.ok(Math.abs(field.x - trigger.x) < 1 && Math.abs(field.width - trigger.width) < 1);
+      assert.ok(field.y + field.height <= footer.y + 1, 'All eight Refine controls should fit above Regenerate');
+    }
+    assert.ok(footer.y + footer.height <= standard.y + standard.height + 1);
     await click('#generate-tab');
     await click('#advanced-options > summary');
   }

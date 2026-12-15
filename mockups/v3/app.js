@@ -109,7 +109,7 @@ function tileAt(event){if(window.V3Refine)return window.V3Refine.hitTest(event);
 function updateSelection(){document.querySelector('#map-stage').classList.toggle('selecting',selectMode);$('select-area').setAttribute('aria-pressed',String(selectMode));$('edit-scope').textContent=selection.length?`${selection.length} tiles`:'Auto area';$('clear-area').hidden=!selection.length;$('selection-hint').hidden=!selectMode;if(!$('map-scale'))$('selection-hint').parentElement.hidden=!selectMode;$('selection-hint').textContent=selection.length?`${selection.length} tiles selected`:'Drag to select tiles';window.V3Refine?.selectionChanged();renderMap();}
 $('select-area').onclick=()=>{if(guardPreview())return;selectMode=!selectMode;updateSelection();};
 $('clear-area').onclick=()=>{selection=[];updateSelection();};
-canvas.addEventListener('pointerdown',e=>{if(historyBusy)return;fitActive=false;canvas.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY,startX:view.x,startY:view.y,anchor:tileAt(e)};if(selectMode&&!preview&&drag.anchor!==null){selection=[drag.anchor];updateSelection();}});
+canvas.addEventListener('pointerdown',e=>{if(historyBusy||window.V3Refine?.startSelection?.(e))return;fitActive=false;canvas.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY,startX:view.x,startY:view.y,anchor:tileAt(e)};if(selectMode&&!preview&&drag.anchor!==null){selection=[drag.anchor];updateSelection();}});
 canvas.addEventListener('pointermove',e=>{if(!drag)return;if(selectMode&&!preview){const end=tileAt(e);if(end===null||drag.anchor===null)return;const w=current.map.width,x0=Math.min(end%w,drag.anchor%w),x1=Math.max(end%w,drag.anchor%w),y0=Math.min(Math.floor(end/w),Math.floor(drag.anchor/w)),y1=Math.max(Math.floor(end/w),Math.floor(drag.anchor/w));selection=[];for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)selection.push(y*w+x);updateSelection();}else{view.x=drag.startX+e.clientX-drag.x;view.y=drag.startY+e.clientY-drag.y;renderMap();}});
 for(const event of['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,()=>drag=null);
 canvas.addEventListener('wheel',e=>{e.preventDefault();const unit=e.deltaMode===1?16:e.deltaMode===2?viewport.height:1,dx=e.deltaX*unit,dy=e.deltaY*unit;if(e.shiftKey||Math.abs(dx)>Math.abs(dy)){fitActive=false;view.x-=dx||dy;renderMap();return;}const r=canvas.getBoundingClientRect();zoom(Math.exp(-Math.max(-600,Math.min(600,dy))*.0015),{x:e.clientX-r.left,y:e.clientY-r.top});},{passive:false});
@@ -166,7 +166,7 @@ function renderShelf(){
     const b=document.createElement('button');b.className=`world-card${world===current?' current':''}`;b.setAttribute('aria-label',`Restore ${world.title} — ${world.change}${$('keep-world')&&world.kept?', kept':''}`);b.title=`${world.title} · ${world.change}`;b.setAttribute('aria-pressed',String(world===current));
     const c=document.createElement('canvas');c.width=192;c.height=112;c.setAttribute('aria-hidden','true');b.append(c);thumbnailWorlds.set(c,world);
     if($('keep-world')&&world.kept){const mark=document.createElement('span');mark.className='saved-dot';mark.setAttribute('aria-hidden','true');b.append(mark);}
-    b.onclick=()=>{if(!guardPreview())setCurrent(world);};list.append(snapshotActions?snapshotRow(b,world):b);thumbnailObserver.observe(c);
+    b.onclick=()=>{if(world!==current&&!guardPreview())setCurrent(world);};list.append(snapshotActions?snapshotRow(b,world):b);thumbnailObserver.observe(c);
   }
   if(restoreFocus)list.querySelector('.current')?.focus({preventScroll:true});
 }
@@ -254,7 +254,30 @@ function startPreview(map,title,detail,kind,review){
 function endPreview(){preview=null;showOriginal=false;$('preview-bar').hidden=true;highlight=[];window.V3Refine?.sync();syncSettingsReuse();renderMap();}
 $('compare').onclick=()=>{if(!preview)return;showOriginal=!showOriginal;$('compare').textContent=showOriginal?'Show proposed':'Show original';$('compare').setAttribute('aria-pressed',String(showOriginal));window.V3Refine?.sync();renderMap();};
 $('discard').onclick=()=>{endPreview();};
-$('accept').onclick=async()=>{if(!preview||historyBusy||generationPending)return;if(preview.source!==current){endPreview();toast('The map changed. Preview the adjustment again.');return;}const before=current,draft=preview,accepted={...current,map:draft.map,uid:++serial,kept:false,change:draft.title,...(current.v3?{v3:{...current.v3,state:'STALE'}}:{})};if(accepted.map.structure){accepted.map.structure={...accepted.map.structure,evidenceState:'STALE',staleReason:'Map edited in Refine; reassessment is required.'};}if(!await addSnapshot(accepted))return;endPreview();setCurrent(accepted,{reason:'refine',keepSelection:!!window.V3Refine,keepView:!!window.V3Refine});window.V3Refine?.accepted(before,accepted);if(draft.kind==='repair')checkTerrain();};
+// Direct refinements and confirmed corrections share the same durable commit.
+async function commitRefinement(map, title, edit) {
+  const before = current;
+  const result = {
+    ...before, map, uid: ++serial, kept: false, change: title,
+    ...(before.v3 ? { v3: { ...before.v3, state: 'STALE' } } : {}),
+  };
+  if (map.structure) {
+    result.map = { ...map, structure: {
+      ...map.structure, evidenceState: 'STALE', staleReason: 'Map edited in Refine; reassessment is required.',
+    } };
+  }
+  if (!await addSnapshot(result)) return false;
+  if (preview) endPreview();
+  setCurrent(result, { reason: 'refine', keepSelection: !!window.V3Refine, keepView: !!window.V3Refine, remember: false });
+  window.V3Refine?.accepted(before, result, edit);
+  return true;
+}
+$('accept').onclick=async()=>{
+  if(!preview||historyBusy||generationPending)return;
+  if(preview.source!==current){endPreview();toast('The map changed. Preview the adjustment again.');return;}
+  const draft=preview;
+  if(await commitRefinement(draft.map,draft.title)&&draft.kind==='repair')checkTerrain();
+};
 function nudge(kind){if(guardPreview())return;const map=structuredClone(current.map),forest=map.features.findIndex(f=>f==='FEATURE_FOREST'),area=new Set(selection);const candidates=map.tiles.flatMap((t,i)=>(!area.size||area.has(i))&&!window.V3ExistingRules.isWaterTerrain(map,t)&&t.wonder===255&&(kind==='pass'?t.elevation===2:t.elevation<2&&t.feature===255&&/GRASS|PLAINS|TUNDRA/.test(map.terrains[t.terrain]||''))?[i]:[]);if(!candidates.length||(kind==='green'&&forest<0)){toast('No suitable tiles in this area.');return;}const cx=map.width*.56,cy=map.height*.48;candidates.sort((a,b)=>(a%map.width-cx)**2+(Math.floor(a/map.width)-cy)**2-((b%map.width-cx)**2+(Math.floor(b/map.width)-cy)**2));const anchor=candidates[0],near=area.size?candidates:candidates.filter(i=>Math.hypot(i%map.width-anchor%map.width,Math.floor(i/map.width)-Math.floor(anchor/map.width))<5).slice(0,kind==='pass'?5:22);for(const i of near){if(kind==='pass')map.tiles[i].elevation=1;else map.tiles[i].feature=forest;}startPreview(map,kind==='pass'?'Lower mountains':'Add woodland','','tweak');}
 document.querySelectorAll('[data-tweak]').forEach(b=>b.onclick=()=>nudge(b.dataset.tweak));
 function selectedIssues(){return [...$('issues').querySelectorAll('input:checked')].map(i=>i.value);}
@@ -276,7 +299,7 @@ setCurrent(current);
 window.V3Mobile={
   async randomise(){if(historyBusy)return;if(!generationPending)endPreview();return runGeneration(window.V3GenerationControls.randomise());},
   downloadRecord(){return snapshotDownloadRecord(current);},
-  refresh(){selectMode=false;selection=[];updateSelection();fitMap();}
+  refresh(){selectMode=false;selection=[];window.V3Refine?.resumeSelection?.();updateSelection();fitMap();}
 };
 
 new MutationObserver(()=>{const list=$('world-list');if(list.getBoundingClientRect().width&&list.getBoundingClientRect().height)list.querySelector('.current')?.scrollIntoView({block:'nearest',inline:'nearest'});}).observe($('world-list'),{childList:true});
