@@ -26,6 +26,29 @@ test('Geographic selection follows current terrain, feature and relief connectiv
   map.tiles[24].feature=0;map.tiles[31].feature=1;assert.equal(geometry.connected(map,24,'woodland').length,2);
   map.tiles[31].terrain=3;assert.deepEqual(geometry.connected(map,24,'terrain'),[24]);map.tiles[24].elevation=2;assert.deepEqual(geometry.connected(map,24,'highlands'),[24]);assert.equal(geometry.connected(map,24,'water').length,0);
 });
+test('Click or drag follows visible region boundaries and drag works from any corner', () => {
+  const map = fixture();
+  for (const tile of map.tiles) tile.terrain = 0;
+  for (let i = 24; i < 32; i++) map.tiles[i].terrain = 2;
+  map.tiles[25].feature = map.tiles[26].feature = 0;
+  map.tiles[27].feature = 1;
+  map.tiles[28].elevation = 1;
+  map.tiles[29].elevation = 2;
+  map.tiles[23].terrain = 1;
+  assert.deepEqual(geometry.automaticRegion(map, 24), { kind:'Terrain region', cells:[24] });
+  assert.deepEqual(geometry.automaticRegion(map, 25), { kind:'Woodland', cells:[25,26] });
+  assert.deepEqual(geometry.automaticRegion(map, 28), { kind:'Highlands', cells:[28,29] });
+  assert.deepEqual(geometry.automaticRegion(map, 23), { kind:'Water body', cells:[23] });
+  assert.deepEqual(geometry.automaticRegion(map, -1).cells, []);
+  map.wraps = true;
+  assert.deepEqual(geometry.automaticRegion(map, 24).cells, [24,31,30]);
+  for (const [a,b] of [[11,21],[21,11],[13,19],[19,13]]) {
+    assert.deepEqual(geometry.rectangle(map,a,b), [11,12,13,19,20,21]);
+  }
+  assert.deepEqual(geometry.rectangle(map,24,31), [24,25,26,27,28,29,30,31]);
+  assert.deepEqual(geometry.rectangle(map,0,64), []);
+});
+
 test('Custom boundaries select enclosed tile centres and reject incomplete or invalid shapes',()=>{
   const map=fixture(),p=geometry.point(map,27),shape=[{x:p.x-1,y:p.y-1},{x:p.x+1,y:p.y-1},{x:p.x+1,y:p.y+1},{x:p.x-1,y:p.y+1}];
   assert.deepEqual(geometry.polygon(map,shape),[27]);assert.deepEqual(geometry.polygon(map,[...shape].reverse()),[27]);assert.deepEqual(geometry.polygon(map,shape.slice(0,2)),[]);assert.deepEqual(geometry.polygon(map,[{x:NaN,y:0},...shape]),[]);

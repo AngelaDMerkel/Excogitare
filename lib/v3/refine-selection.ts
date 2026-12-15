@@ -14,6 +14,50 @@ export function neighbor(map: Geometry, index: number, edge: number): number | n
   return nx < 0 || nx >= map.width || ny < 0 || ny >= map.height ? null : ny * map.width + nx;
 }
 
+function flood(map: Geometry, origin: number, matches: (index: number) => boolean) {
+  if (!matches(origin)) return [];
+  const result = [origin], seen = new Set(result);
+  for (const i of result) for (let edge = 0; edge < 6; edge++) {
+    const next = neighbor(map, i, edge);
+    if (next !== null && !seen.has(next) && matches(next)) { seen.add(next); result.push(next); }
+  }
+  return result;
+}
+
+/** A click follows visible cover and relief breaks within a terrain.
+ * Explicit region tools can still select an entire biome or water body. */
+export function automaticRegion(map: Civ5Map, origin: number) {
+  if (!Number.isInteger(origin) || !map.tiles[origin]) return { kind: 'Terrain region', cells: [] };
+  const classify = (index: number) => {
+    const tile = map.tiles[index];
+    if (isWaterTerrain(map, tile)) return 'Water body';
+    if (tile.elevation === 2) return 'Highlands';
+    if (/FOREST|JUNGLE/.test(map.features[tile.feature] ?? '')) return 'Woodland';
+    return tile.elevation === 1 ? 'Highlands' : 'Terrain region';
+  };
+  const kind = classify(origin), first = map.tiles[origin];
+  const cells = flood(map, origin, i => {
+    if (classify(i) !== kind) return false;
+    const tile = map.tiles[i];
+    if (kind === 'Highlands') return true;
+    if (kind === 'Woodland') return tile.feature === first.feature;
+    if (kind === 'Water body') return tile.terrain === first.terrain;
+    return tile.terrain === first.terrain && tile.feature === first.feature;
+  });
+  return { kind, cells };
+}
+
+/** A dragged rectangle is drawn in the displayed grid, even on wrapped maps. */
+export function rectangle(map: Geometry, a: number, b: number) {
+  const w = map.width;
+  if (![a,b].every(i => Number.isInteger(i) && i >= 0 && i < w * map.height)) return [];
+  const left = Math.min(a % w, b % w), right = Math.max(a % w, b % w);
+  const top = Math.floor(Math.min(a, b) / w), bottom = Math.floor(Math.max(a, b) / w);
+  const cells: number[] = [];
+  for (let y = top; y <= bottom; y++) for (let x = left; x <= right; x++) cells.push(y * w + x);
+  return cells;
+}
+
 export function connected(map: Civ5Map, origin: number, kind: RegionKind): number[] {
   if (!Number.isInteger(origin) || !map.tiles[origin]) return [];
   if (kind === 'river') {
@@ -22,7 +66,7 @@ export function connected(map: Civ5Map, origin: number, kind: RegionKind): numbe
     return river ? [...new Set([...river.tileIndices, ...river.sourceTileIndices, ...river.outletTileIndices])] : [];
   }
   const terrain = map.tiles[origin].terrain;
-  const matches = (index: number) => {
+  return flood(map, origin, index => {
     const tile = map.tiles[index];
     if (kind === 'range') return tile.elevation === 2 && !isWaterTerrain(map, tile);
     if (kind === 'landmass') return !isWaterTerrain(map, tile);
@@ -30,14 +74,7 @@ export function connected(map: Civ5Map, origin: number, kind: RegionKind): numbe
     if (kind === 'terrain') return tile.terrain === terrain;
     if (kind === 'woodland') return /FOREST|JUNGLE/.test(map.features[tile.feature] ?? '');
     return kind === 'highlands' && !isWaterTerrain(map, tile) && tile.elevation > 0;
-  };
-  if (!matches(origin)) return [];
-  const result = [origin], seen = new Set(result);
-  for (let cursor = 0; cursor < result.length; cursor++) for (let edge = 0; edge < 6; edge++) {
-    const next = neighbor(map, result[cursor], edge);
-    if (next !== null && !seen.has(next) && matches(next)) { seen.add(next); result.push(next); }
-  }
-  return result;
+  });
 }
 
 export function point(map: Pick<Geometry, 'width' | 'height'>, index: number): MapPoint {
@@ -75,4 +112,4 @@ export function polygon(map: Geometry, vertices: MapPoint[]): number[] {
   return result;
 }
 
-export const refineGeometry = { neighbor, connected, point, tileAtPoint, polygon };
+export const refineGeometry = { neighbor, connected, automaticRegion, rectangle, point, tileAtPoint, polygon };
