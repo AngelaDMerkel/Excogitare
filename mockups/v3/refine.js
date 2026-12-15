@@ -104,7 +104,7 @@
   function beginEdit(cells = [], kind = 'Click or drag', method = 'Click or drag', preset = 'Adaptive', overrides = {}) {
     const source = current.map;
     const values = rules.resolveRefinement(source, cells, kind, preset, overrides);
-    return { source, cells, kind, method, preset, overrides, values, variation: 0, changed: 0, variants: new WeakSet() };
+    return { source, cells, kind, method, preset, overrides, values, attempt: 0, changed: 0, variants: new WeakSet() };
   }
   let edit = beginEdit();
 
@@ -217,20 +217,28 @@
     // An undone variation is still a version the user has already seen.
     // Look it up in retained history without keeping evicted maps alive.
     const prior = history.filter(world => edit.variants.has(world.map)).map(world => world.map);
+    const attempt = edit.attempt + 1;
     const result = rules.rollRefinement(edit.source, edit.cells, edit.kind, edit.preset, edit.overrides,
-      edit.variation + 1, current.map, prior);
+      attempt, current.map, prior);
     if (!result.changed.length) {
+      // Try fresh seeds next time without adding an undo step. Failed writes
+      // below still retry the same candidate.
+      edit = { ...edit, attempt };
       toast(result.effect || 'No suitable changes here. Try a larger selection.');
       return;
     }
-    const next = { ...edit, variation: edit.variation + 1, changed: result.changed.length };
+    const next = { ...edit, attempt, changed: result.changed.length };
     const title = action.textContent === 'Regenerate' ? 'Regenerated region' : 'Edited region';
     if (!await commitRefinement(result.map, title, next)) return;
+    const notices = [];
     if (result.removedFeatures || result.removedResources) {
       const removals = [[result.removedFeatures,'feature'], [result.removedResources,'deposit']]
         .filter(([n]) => n).map(([n,label]) => n + ' ' + label + (n===1?'':'s'));
-      toast('Removed ' + removals.join(' and ') + '. Undo restores the previous map.');
+      notices.push('Removed ' + removals.join(' and ') + '. Undo restores the previous map.');
     }
+    // A requested correction may have been skipped even if another layer changed.
+    if (result.effect && (edit.preset !== 'Adaptive' || layerNames.some(key => key in edit.overrides))) notices.push(result.effect);
+    if (notices.length) toast(notices.join(' '));
   }
 
   action.onclick = async () => {
@@ -444,10 +452,20 @@
       sync();
       return;
     }
-    if (kind !== 'Single tile' && event.shiftKey) cells = [...edit.cells,...cells];
-    else if (kind !== 'Single tile' && event.altKey) {
-      const removed = new Set(cells);
-      cells = edit.cells.filter(i => !removed.has(i));
+    if (kind !== 'Single tile' && (event.shiftKey || event.altKey)) {
+      const combined = new Set(edit.cells);
+      for (const i of cells) {
+        if (event.shiftKey) combined.add(i);
+        else combined.delete(i);
+      }
+      if (combined.size === edit.cells.length) {
+        sync();
+        renderMap();
+        return;
+      }
+      cells = [...combined];
+      // A modified automatic selection need not match the last region clicked.
+      if (edit.cells.length) kind = edit.method;
     }
     selectCells(cells,kind);
   });

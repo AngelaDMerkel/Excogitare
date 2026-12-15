@@ -111,6 +111,41 @@ async function restoreEdit(name, expected) {
   assert.deepEqual(await download(), expected);
 }
 
+async function checkSampleSelection() {
+  // The Verdant Divide has woodland at 1783 and a separate coastal region at 1018.
+  await click('#refine-tab');
+  await page.mouse.click(...await tilePoint(1783));
+  const trees = await selected();
+  const water = await tilePoint(1018);
+  await page.keyboard.down('Shift');
+  await page.mouse.click(...water);
+  await page.keyboard.up('Shift');
+  assert.ok((await selected()).length > trees.length);
+  assert.equal(await page.locator('#refine-water').inputValue(), 'Regenerate');
+  assert.equal(await page.locator('#refine-vegetation').inputValue(), 'Regenerate');
+  await page.keyboard.down('Alt');
+  await page.mouse.click(...water);
+  await page.keyboard.up('Alt');
+  assert.deepEqual(await selected(), trees);
+  assert.equal(await page.locator('#refine-water').inputValue(), 'Keep');
+  assert.equal(await page.locator('#refine-vegetation').inputValue(), 'Regenerate');
+
+  // The first batch leaves this tundra tile alone. The next has a valid alternative.
+  await choose('Selection', 'Single tile');
+  await choose('Preset', 'Terrain only');
+  await page.mouse.click(...await tilePoint(481));
+  assert.deepEqual(await selected(), [481]);
+  const count = await snapshots(), source = await tilesNow(), before = await download();
+  await action.click();
+  await wait();
+  assert.equal(await snapshots(), count);
+  assert.deepEqual(await tilesNow(), source);
+  assert.ok(await page.getByRole('button', { name: 'Undo edit' }).isDisabled());
+  await applySelection(source, [481]);
+  await restoreEdit('Undo edit', before);
+  await click('#generate-tab');
+}
+
 async function checkSelectionModes() {
   const [width, height] = await page.evaluate(() => [current.map.width, current.map.height]);
   await choose('Selection', 'Whole map');
@@ -230,6 +265,7 @@ try {
   await wait();
   const height = async () => (await page.locator('.panel').boundingBox()).height;
   const initial = await height();
+  await checkSampleSelection();
   // Strategic uses the same placement sequence in Chrome and Node.
   assert.equal(await page.locator('#generation-style').inputValue(), 'CLASSIC');
   await choose('#menu-generation-style', 'STRATEGIC');
@@ -411,9 +447,11 @@ try {
   await choose('Selection', 'Single tile');
   await choose('Preset', 'Keep all');
   await choose('Relief', 'Hills');
+  await choose('Water', 'Restore river flow');
   await page.mouse.click(...await tilePoint(2));
   assert.deepEqual(await selected(), [2]);
   await applySelection(original.tiles, [2]);
+  assert.match(await page.locator('#toast').innerText(), /river/i);
   const edited = parseCiv5Map(await download(), 'edited.Civ5Map');
   assert.deepEqual(edited.startLocations, original.startLocations);
   assert.deepEqual(edited.tiles, original.tiles.map((tile, i) => i === 2 ? { ...tile, elevation: 1 } : tile));
