@@ -368,3 +368,186 @@ test('Selected deposits use legal unoccupied sites, reroll deterministically and
   const parsed = parseCiv5Map(serializeCiv5Map(iron.map), map.name);
   assert.deepEqual(deposits(parsed), deposits(iron.map));
 });
+
+test('Adaptive picks layers from the selected region, honours pinned fields and protects resources by default', async () => {
+  const { resolveRefinement } = await import('../lib/v3/adaptive-refine.ts');
+  const map = fixture(), scope = [18, 19, 20, 26, 27, 28, 34, 35, 36];
+  const active = (kind: string) => Object.entries(resolveRefinement(map, scope, kind, 'Adaptive'))
+    .filter(([, value]) => value === 'Regenerate').map(([key]) => key).sort();
+  assert.deepEqual(active('Rectangle'), ['Relief', 'Terrain', 'Vegetation']);
+  assert.deepEqual(active('River system'), ['Terrain', 'Vegetation']);
+  for (const i of scope) map.tiles[i].elevation = 1;
+  assert.deepEqual(active('Rectangle'), ['Relief']);
+  for (const i of scope) Object.assign(map.tiles[i], { elevation: 0, feature: 0 });
+  assert.deepEqual(active('Custom boundary'), ['Vegetation']);
+  const pins = { Relief: 'Hills', Vegetation: 'Keep', Strength: 'Strong' } as const;
+  const pinned = resolveRefinement(map, scope, 'Woodland', 'Adaptive', pins);
+  assert.deepEqual(pinned, { ...pins, Terrain: 'Keep', Water: 'Keep', Resources: 'Keep' });
+  assert.deepEqual(active('Woodland'), ['Vegetation']);
+  for (const i of scope) Object.assign(map.tiles[i], { terrain: 0, feature: 255 });
+  assert.deepEqual(active('Rectangle'), ['Water']);
+  assert.deepEqual(resolveRefinement(map, scope, 'Water body', 'Adaptive', pins), { ...pinned, Water: 'Regenerate' });
+  assert.equal(resolveRefinement(map, [27], 'Single tile', 'Adaptive').Strength, 'Strong');
+});
+
+test('Adaptive reads neighbouring cover and notices a start across a wrapping seam', async () => {
+  const { resolveRefinement } = await import('../lib/v3/adaptive-refine.ts');
+  const map = fixture(), scope = [15, 23, 31, 39, 47];
+  map.startLocations = [{...map.startLocations[0], x: 0, y: 3}];
+  for (const i of [15,23,31]) map.tiles[i].feature = 0;
+  const picks = () => resolveRefinement(map, scope, 'Rectangle', 'Adaptive');
+  assert.equal(picks().Terrain, 'Regenerate');
+  assert.equal(picks().Strength, 'Strong');
+  for (const [i, tile] of map.tiles.entries()) if (!scope.includes(i)) tile.feature = 0;
+  assert.equal(picks().Terrain, 'Keep');
+  assert.equal(picks().Vegetation, 'Regenerate');
+  assert.equal(picks().Strength, 'Moderate');
+  map.wraps = true;
+  assert.equal(picks().Strength, 'Light');
+});
+
+test('Repeated adaptive rolls use one source, report differences from the last result and keep other tiles intact', async () => {
+  const { generateV3 } = await import('../lib/v3/generate.ts');
+  const { rollRefinement } = await import('../lib/v3/adaptive-refine.ts');
+  const { isDeepStrictEqual } = await import('node:util');
+  const { map } = generateV3({ mode: 'STANDARD', parameters: { size: 'TINY' } }, 'world-sample-0');
+  const original = structuredClone(map);
+  const scope = map.tiles.flatMap((_, i) => i % map.width < Math.floor(map.width * .7) ? [i] : []);
+  const selected = new Set(scope);
+  const starts = new Set(map.startLocations.map(s => s.y * map.width + s.x));
+  const prior: Civ5Map[] = [];
+  for (let n = 1; n <= 4; n++) {
+    const previous = prior.at(-1) ?? map;
+    const roll = rollRefinement(map, scope, 'Rectangle', 'Adaptive', {}, n, previous, prior);
+    assert.ok(roll.changed.length > 0);
+    assert.deepEqual(roll, rollRefinement(map, [...scope, scope[0]].reverse(), 'Rectangle', 'Adaptive', {}, n, previous, prior));
+    for (const earlier of prior) assert.notDeepEqual(roll.map.tiles, earlier.tiles);
+    const actual: number[] = [];
+    original.tiles.forEach((before, i) => {
+      const next = roll.map.tiles[i];
+      if (!isDeepStrictEqual(previous.tiles[i], next)) actual.push(i);
+      if (!selected.has(i) || starts.has(i) || before.resource !== 255 || before.wonder !== 255) assert.deepEqual(next, before);
+      assert.equal(before.terrain < 2, next.terrain < 2);
+      assert.equal(before.river, next.river);
+      assert.ok(featurePlacementVerdict(roll.map, next).valid && resourcePlacementVerdict(roll.map, next).valid);
+    });
+    assert.deepEqual([...roll.changed].sort((a,b) => a-b), actual);
+    assert.deepEqual({ ...roll.map, tiles: original.tiles }, original);
+    prior.push(roll.map);
+  }
+  assert.deepEqual(map, original);
+});
+
+test('Keep rejects conflicting paint and explicit combined edits disclose removals', async () => {
+  const { rollRefinement } = await import('../lib/v3/adaptive-refine.ts');
+  const map = fixture(), scope = [9, 10, 11, 12, 13, 14, 15];
+  map.tiles[10].route = 'ROUTE_ROAD';
+  map.tiles[11].wonder = 0;
+  map.tiles[12].improvement = 'IMPROVEMENT_FARM';
+  map.tiles[13].feature = 0;
+  Object.assign(map.tiles[14], { resource: 0, resourceAmount: 1 });
+  const original = structuredClone(map);
+  const terrain = rollRefinement(map, scope, 'Rectangle', 'Keep all', { Terrain: 'Desert', Strength: 'Strong' }, 1);
+  assert.equal(terrain.removedFeatures, 0);
+  assert.deepEqual(terrain.map.tiles[13], original.tiles[13]);
+  assert.deepEqual(terrain.map.tiles[14], { ...original.tiles[14], terrain: 4 });
+  assert.equal(terrain.map.tiles[15].terrain, 4);
+  const result = rollRefinement(map, scope, 'Rectangle', 'Keep all', {
+    Terrain: 'Desert', Vegetation: 'Thin woodland', Relief: 'Hills', Resources: 'Remove deposits', Strength: 'Strong',
+  }, 1);
+  assert.deepEqual([...result.changed].sort((a,b) => a-b), [13, 14, 15]);
+  assert.equal(result.removedResources, 1);
+  assert.equal(result.removedFeatures, 1);
+  map.tiles.forEach((t, i) => {
+    const expected = result.changed.includes(i) ? {...t, terrain: 4, elevation: 1, feature: 255, resource: 255, resourceAmount: 0} : t;
+    assert.deepEqual(result.map.tiles[i], expected);
+  });
+  // A sibling roll restores kept layers from the selection's original map.
+  // This includes tiles where the new result happens to equal the original.
+  const sibling = rollRefinement(map, scope, 'Rectangle', 'Keep all', { Terrain: 'Desert', Strength: 'Strong' }, 2, result.map);
+  assert.deepEqual(sibling.map.tiles, terrain.map.tiles);
+  assert.deepEqual([...sibling.changed].sort((a,b) => a-b), [13, 14, 15]);
+  assert.equal(sibling.addedResources, 1);
+  assert.deepEqual(map, original);
+});
+
+test('Preset and deposit overrides follow imported catalogues and survive updating the original file', async () => {
+  const { refineResources, rollRefinement } = await import('../lib/v3/adaptive-refine.ts');
+  const map = fixture();
+  map.terrains.reverse();
+  map.features.reverse();
+  map.resources.reverse();
+  for (const t of map.tiles) t.terrain = map.terrains.indexOf('TERRAIN_PLAINS');
+  map.tiles[0].terrain = map.terrains.indexOf('TERRAIN_COAST');
+  const bytes = serializeCiv5Map(map), parsed = parseCiv5Map(bytes, map.name);
+  assert.ok(refineResources(parsed).includes('Place iron'));
+  assert.ok(!refineResources(parsed).includes('Place horses'));
+  const edit = rollRefinement(parsed, [0, 1], 'Rectangle', 'Forested hills', { Strength: 'Strong', Resources: 'Place iron' }, 1);
+  assert.deepEqual(edit.changed, [1]);
+  assert.equal(edit.addedResources, 1);
+  assert.deepEqual(edit.map.tiles[1], {
+    ...parsed.tiles[1], terrain: parsed.terrains.indexOf('TERRAIN_GRASS'), elevation: 1, feature: parsed.features.indexOf('FEATURE_FOREST'),
+    resource: parsed.resources.indexOf('RESOURCE_IRON'), resourceAmount: 2,
+  });
+  assert.deepEqual(parseCiv5Map(updateCiv5Map(bytes, edit.map), map.name).tiles, edit.map.tiles);
+  assert.throws(() => rollRefinement(parsed, [1], 'Single tile', 'Keep all', { Resources: 'Place horses' }, 1), /resource/i);
+});
+
+test('Invalid requests and exhausted single-tile alternatives cannot replace an accepted edit', async () => {
+  const { resolveRefinement, rollRefinement } = await import('../lib/v3/adaptive-refine.ts');
+  const map = fixture();
+  map.tiles[27].terrain = 0;
+  const original = structuredClone(map);
+  assert.equal(resolveRefinement(map, [], 'Click or drag', 'Adaptive').Resources, 'Keep');
+  for (const scope of [[], [-1, 0], [64], [2.5]]) assert.throws(() => rollRefinement(map, scope, 'Rectangle', 'Adaptive', {}, 1), /select/i);
+  for (const n of [0, NaN, 1.4]) assert.throws(() => rollRefinement(map, [27], 'Single tile', 'Adaptive', {}, n), /variation/i);
+  assert.throws(() => resolveRefinement(map, [27], 'Unknown', 'Adaptive'), /selection/i);
+  assert.throws(() => resolveRefinement(map, [27], 'Rectangle', 'Unknown'), /preset/i);
+  assert.throws(() => resolveRefinement(map, [27], 'Rectangle', 'Adaptive', { Relief: 'Forest' as never }), /relief/i);
+  assert.throws(() => rollRefinement(map, [27], 'Single tile', 'Adaptive', {}, 1, { ...map, width: 4 }), /map/i);
+  const stale = structuredClone(map);
+  stale.tiles[28].elevation = 1;
+  assert.throws(() => rollRefinement(map, [27], 'Single tile', 'Adaptive', {}, 1, stale));
+  assert.equal(stale.tiles[28].elevation, 1);
+  assert.deepEqual(rollRefinement(map, [9], 'Single tile', 'Adaptive', {}, 1).changed, []);
+  const first = rollRefinement(map, [27], 'Single tile', 'Water only', {}, 1);
+  assert.deepEqual(first.changed, [27]);
+  const repeated = rollRefinement(map, [27], 'Single tile', 'Water only', {}, 2, first.map);
+  assert.deepEqual(repeated.changed, []);
+  assert.deepEqual(repeated.map, first.map);
+  assert.deepEqual(map, original);
+});
+
+test('Resources only preserves each opening budget and changes no other channel', async () => {
+  const { rollRefinement } = await import('../lib/v3/adaptive-refine.ts');
+  const { openingAreas } = await import('../lib/v3/openings.ts');
+  const map = fixture(), selected = map.tiles.map((_, i) => i);
+  for (const i of [8,10,19,25,31,45,56]) Object.assign(map.tiles[i], { resource: 1, resourceAmount: 1 + i % 4 });
+  const result = rollRefinement(map, selected, 'Whole map', 'Resources only', { Strength: 'Strong' }, 1);
+  assert.ok(result.movedResources > 0);
+  assert.equal(result.removedResources, 0);
+  assert.equal(result.addedResources, 0);
+  assert.deepEqual(deposits(result.map), deposits(map));
+  for (const area of openingAreas(map)) {
+    const budget = (m: Civ5Map) => deposits({ ...m, tiles: area.map(i => m.tiles[i]) });
+    assert.deepEqual(budget(result.map), budget(map));
+  }
+  map.tiles.forEach((tile, i) => {
+    assert.deepEqual({ ...result.map.tiles[i], resource: tile.resource, resourceAmount: tile.resourceAmount }, tile);
+  });
+});
+
+test('Repeating a manual deposit adjustment on the same selection has no further effect', async () => {
+  const { rollRefinement } = await import('../lib/v3/adaptive-refine.ts');
+  const map = fixture(), scope = Array.from({ length: 24 }, (_, i) => i + 16);
+  for (const i of [14,16,18,19,21,23,27]) Object.assign(map.tiles[i], { resource: 1, resourceAmount: 2 });
+  for (const Resources of ['More deposits', 'Fewer deposits'] as const) {
+    const options = { Resources, Strength: 'Strong' } as const;
+    const edit = rollRefinement(map, scope, 'Rectangle', 'Keep all', options, 1);
+    assert.ok(edit.changed.length && edit.changed.every(i => scope.includes(i)));
+    assert.equal(Resources === 'More deposits' ? edit.addedResources : edit.removedResources, edit.changed.length);
+    const repeated = rollRefinement(map, scope, 'Rectangle', 'Keep all', options, 2, edit.map);
+    assert.deepEqual(repeated.changed, []);
+    assert.deepEqual(repeated.map, edit.map);
+  }
+});

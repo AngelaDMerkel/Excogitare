@@ -7,6 +7,7 @@ export { analyseMapLayers, settlementLayerValues, mapResourceCategory } from '..
 export { strategicAssessment } from '../../lib/v3/opportunities.ts';
 export { refineLocal, refineGlobal, reviewEdit } from '../../lib/v3/refine.ts';
 export { regenerateArea } from '../../lib/v3/area-regeneration.ts';
+export { refineChoices, refineResources, resolveRefinement, rollRefinement } from '../../lib/v3/adaptive-refine.ts';
 export { refineGeometry } from '../../lib/v3/refine-selection.ts';
 export function inspect(map: Civ5Map) {
   const issues: Array<{ id: string; index: number; title: string; detail: string; action: string; changes: Partial<Civ5Tile> }> = [];
