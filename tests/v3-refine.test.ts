@@ -520,6 +520,27 @@ test('Regional climate uses only encodable definitions and reserves 255 for abse
   }
 });
 
+test('Imported empty tiles stay bare when the feature catalogue includes index 255', async () => {
+  const { parse, save, resolveRefinement } = await import('../mockups/v3/rules.ts');
+  const map = fixture();
+  map.features = Array.from({ length: 255 }, (_, i) => 'FEATURE_EXTRA_' + i);
+  map.features.push('FEATURE_FOREST');
+  map.resources = Array.from({ length: 256 }, (_, i) => 'RESOURCE_EXTRA_' + i);
+  map.wonders = Array.from({ length: 256 }, (_, i) => 'FEATURE_WONDER_' + i);
+  const bytes = serializeCiv5Map(map), imported = parse(bytes, map.name);
+  assert.equal(imported.resources[255], undefined);
+  assert.equal(imported.wonders[255], undefined);
+  const region = geometry.automaticRegion(imported, 27);
+  assert.equal(region.kind, 'Terrain region');
+  assert.equal(resolveRefinement(imported, region.cells, region.kind, 'Adaptive', {}).Terrain, 'Regenerate');
+  const edit = refineLocal(imported, 'hills', [27], 'strong');
+  const saved = parseCiv5Map(save(edit.map, bytes), map.name);
+  assert.deepEqual(saved.features, map.features);
+  assert.deepEqual(saved.resources, map.resources);
+  assert.deepEqual(saved.wonders, map.wonders);
+  assert.deepEqual(saved.tiles, edit.map.tiles);
+});
+
 test('Invalid requests and exhausted single-tile alternatives cannot replace an accepted edit', async () => {
   const { resolveRefinement, rollRefinement } = await import('../lib/v3/adaptive-refine.ts');
   const map = fixture();

@@ -2,13 +2,23 @@
 import { parseCiv5Map, serializeCiv5Map, updateCiv5Map, inspectCiv5MapStructure, type Civ5Map, type Civ5Tile } from '../../lib/civ5-map.ts';
 import { featurePlacementVerdict, resourcePlacementVerdict, wonderPlacementVerdict, isWaterTerrain } from '../../lib/civ5-rules.ts';
 
-export { parseCiv5Map as parse, isWaterTerrain };
+export { isWaterTerrain };
 export { analyseMapLayers, settlementLayerValues, mapResourceCategory } from '../../lib/v3/map-layers.ts';
 export { strategicAssessment } from '../../lib/v3/opportunities.ts';
 export { refineLocal, refineGlobal, reviewEdit } from '../../lib/v3/refine.ts';
 export { regenerateArea } from '../../lib/v3/area-regeneration.ts';
 export { refineChoices, refineResources, resolveRefinement, rollRefinement } from '../../lib/v3/adaptive-refine.ts';
 export { refineGeometry } from '../../lib/v3/refine-selection.ts';
+export function parse(bytes: ArrayBuffer, filename: string) {
+  const map = parseCiv5Map(bytes, filename);
+  // In optional tile fields, 255 means absent even if a mod defines that
+  // entry. Save updates the original bytes, which retain the complete lists.
+  for (const definitions of [map.features, map.resources, map.wonders]) {
+    if (definitions.length > 255) definitions.length = 255;
+  }
+  return map;
+}
+
 export function inspect(map: Civ5Map) {
   const issues: Array<{ id: string; index: number; title: string; detail: string; action: string; changes: Partial<Civ5Tile> }> = [];
   map.tiles.forEach((tile, index) => {
